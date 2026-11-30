@@ -312,6 +312,9 @@
               </div>
               <div class="right">
                 <select v-model="themeColor">
+                  <option v-if="isElectron && isWindows" value="system">{{
+                    $t('settings.themeColor.system')
+                  }}</option>
                   <option value="default">
                     {{ $t('settings.themeColor.default') }}
                   </option>
@@ -1137,6 +1140,24 @@
           ></section>
           <section class="settings-card">
             <h4 class="card-heading">{{ $t('settings.page.about') }}</h4>
+            <div class="item about-attribution">
+              <p>
+                {{ $t('settings.page.forkMaintained') }}
+                <a
+                  href="https://kuanzzz.pages.dev"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >kuanzzz.pages.dev</a
+                >
+                · {{ $t('settings.page.upstreamRepository') }}
+                <a
+                  href="https://github.com/qier222/YesPlayMusic"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >qier222/YesPlayMusic</a
+                >
+              </p>
+            </div>
             <div class="item">
               <a
                 class="fork-link"
@@ -1434,6 +1455,9 @@ export default {
             : value;
         changeThemeColor(this.themeColor, resolvedAppearance);
       },
+    },
+    isWindows() {
+      return process.platform === 'win32';
     },
     themeColor: {
       get() {
@@ -2675,6 +2699,13 @@ input[type='number'] {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
+}
+.about-attribution p {
+  margin: 0;
+  line-height: 1.65;
+  a {
+    color: inherit;
+  }
 }
 .fork-link {
   color: inherit;

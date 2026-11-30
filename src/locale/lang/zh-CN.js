@@ -553,6 +553,7 @@ export default {
       dark: '深色',
     },
     themeColor: {
+      system: 'Windows 系统主题色',
       text: '主题颜色',
       default: '原始颜色',
       sunset: '日落渐变',

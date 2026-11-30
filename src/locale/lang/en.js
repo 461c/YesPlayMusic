@@ -576,6 +576,7 @@ export default {
       dark: 'Dark',
     },
     themeColor: {
+      system: 'Windows accent color',
       text: 'Theme Color',
       default: 'Original',
       sunset: 'Sunset Gradient',

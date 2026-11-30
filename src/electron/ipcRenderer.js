@@ -1,4 +1,5 @@
 import store from '@/store';
+import { changeThemeColor } from '@/utils/common';
 
 const player = store.state.player;
 
@@ -13,6 +14,10 @@ export function ipcRenderer(vueInstance) {
   // ipc message channel
   const electron = window.require('electron');
   const ipcRenderer = electron.ipcRenderer;
+  ipcRenderer.on('windows-accent-changed', () => {
+    if (store.state.settings.themeColor === 'system')
+      changeThemeColor('system');
+  });
 
   // listens to the main process 'changeRouteTo' event and changes the route from
   // inside this Vue instance, according to what path the main process requires.

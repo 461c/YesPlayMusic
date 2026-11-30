@@ -164,13 +164,46 @@ const themeColorPresets = {
   },
 };
 
+let windowsAccent = '';
+let accentRequest = null;
 export function changeThemeColor(themeColor, appearance) {
+  if (
+    themeColor === 'system' &&
+    process.env.IS_ELECTRON === true &&
+    !accentRequest
+  ) {
+    accentRequest = window
+      .require('electron')
+      .ipcRenderer.invoke('windows-accent-color')
+      .then(color => {
+        if (!/^[0-9a-f]{8}$/i.test(color || '')) return;
+        const next = '#' + color.slice(0, 6);
+        if (next === windowsAccent) return;
+        windowsAccent = next;
+        if (store.state.settings.themeColor === 'system')
+          changeThemeColor('system', appearance);
+      })
+      .catch(() => {})
+      .finally(() => {
+        accentRequest = null;
+      });
+  }
   if (typeof document === 'undefined') return;
   const resolvedAppearance =
     appearance || document.body?.getAttribute('data-theme') || 'light';
   const resolvedTheme = themeColorPresets[themeColor] ? themeColor : 'default';
   const preset = themeColorPresets[resolvedTheme] || themeColorPresets.default;
-  const theme = preset[resolvedAppearance] || preset.light || preset;
+  const base = preset[resolvedAppearance] || preset.light || preset;
+  const theme =
+    themeColor === 'system' && windowsAccent
+      ? {
+          ...base,
+          primary: windowsAccent,
+          primaryGradient: windowsAccent,
+          primaryBg: resolvedAppearance === 'dark' ? '#242424' : '#f5f5f5',
+          primaryBgForTransparent: windowsAccent + '33',
+        }
+      : base;
   if (!theme) return;
   const dark = resolvedAppearance === 'dark';
   const rgb = theme.primary

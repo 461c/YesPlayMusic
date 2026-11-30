@@ -1,4 +1,10 @@
-import { app, dialog, globalShortcut, ipcMain } from 'electron';
+import {
+  app,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  systemPreferences,
+} from 'electron';
 import UNM from '@unblockneteasemusic/rust-napi';
 import { registerGlobalShortcut } from '@/electron/globalShortcut';
 import cloneDeep from 'lodash/cloneDeep';
@@ -134,6 +140,18 @@ function parseSourceStringToList(executor, sourceString) {
 }
 
 export function initIpcMain(win, store, trayEventEmitter) {
+  ipcMain.handle('windows-accent-color', () =>
+    process.platform === 'win32' ? systemPreferences.getAccentColor() : null
+  );
+  if (process.platform === 'win32') {
+    const updateAccent = () => {
+      if (!win.isDestroyed()) win.webContents.send('windows-accent-changed');
+    };
+    systemPreferences.on('accent-color-changed', updateAccent);
+    win.once('closed', () =>
+      systemPreferences.removeListener('accent-color-changed', updateAccent)
+    );
+  }
   // WIP: Do not enable logging as it has some issues in non-blocking I/O environment.
   // UNM.enableLogging(UNM.LoggingType.ConsoleEnv);
   const unmExecutor = new UNM.Executor();

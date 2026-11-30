@@ -549,6 +549,7 @@ export default {
       dark: '深色',
     },
     themeColor: {
+      system: 'Windows 系統主題色',
       text: '主題顏色',
       default: '原始顏色',
       sunset: '日落漸變',
