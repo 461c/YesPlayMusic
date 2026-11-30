@@ -295,6 +295,11 @@
           </div>
         </transition>
       </div>
+      <div v-if="desktopFullscreen" class="close-button fullscreen-button">
+        <button aria-label="全屏 / 退出全屏" @click="fullscreen">
+          <svg-icon icon-class="fullscreen" />
+        </button>
+      </div>
       <div class="close-button" @click="toggleLyrics">
         <button>
           <svg-icon icon-class="arrow-down" />
@@ -320,6 +325,7 @@ import { coverGradient } from '@/utils/coverGradient';
 import { isAccountLoggedIn } from '@/utils/auth';
 import { hasListSource, getListSourcePath } from '@/utils/playList';
 import locale from '@/locale';
+import { isAndroid } from '@/utils/androidAudio';
 
 const electron =
   process.env.IS_ELECTRON === true ? window.require('electron') : null;
@@ -334,6 +340,7 @@ export default {
   },
   data() {
     return {
+      desktopFullscreen: !isAndroid && (process.env.IS_ELECTRON === true || window.matchMedia('(pointer: fine)').matches),
       lyricsInterval: null,
       lyric: [],
       tlyric: [],
@@ -716,10 +723,7 @@ export default {
       if (this.settings.lyricsBackground !== true) return;
       const track = this.currentTrack;
       const coverUrl = track?.al?.picUrl;
-      if (!coverUrl) {
-        this.setGradientBackground('');
-        return;
-      }
+      if (!coverUrl) return;
       const isCurrentCover = () =>
         this.settings.lyricsBackground === true &&
         this.currentTrack?.id === track.id &&
@@ -735,7 +739,7 @@ export default {
             this.setGradientBackground(coverGradient(extractor.result.colors));
         })
         .catch(() => {
-          if (isCurrentCover()) this.setGradientBackground('');
+          // Retain the last background when artwork cannot be decoded.
         });
     },
     setGradientBackground(nextBackground) {
@@ -752,11 +756,16 @@ export default {
       this.$nextTick(() => {
         // Flush the initial transparent state before starting the crossfade.
         this.$refs.currentGradientLayer?.getBoundingClientRect();
-        this.gradientTransitionActive = true;
-        this.gradientTransitionTimer = setTimeout(() => {
-          this.previousBackground = '';
-          this.gradientTransitionActive = false;
-        }, 520);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (this.background !== nextBackground) return;
+            this.gradientTransitionActive = true;
+            this.gradientTransitionTimer = setTimeout(() => {
+              this.previousBackground = '';
+              this.gradientTransitionActive = false;
+            }, 720);
+          });
+        });
       });
     },
     hasList() {
@@ -854,7 +863,7 @@ export default {
   right: 0;
   bottom: 0;
   left: 0;
-  transition: opacity 0.5s ease;
+  transition: opacity 0.7s ease;
 }
 .gradient-layer.current.fade-in,
 .gradient-layer.previous.fade-out {
@@ -1150,6 +1159,14 @@ export default {
   &:hover {
     background: var(--color-secondary-bg-for-transparent);
     opacity: 0.88;
+  }
+}
+
+.fullscreen-button {
+  right: auto;
+  left: 24px;
+  .svg-icon {
+    padding-top: 0;
   }
 }
 
