@@ -364,10 +364,7 @@ export default {
       return this.player.currentTrack;
     },
     currentTrackName() {
-      return (
-        this.currentTrack.name ||
-        this.$t('offlineCache.trackFallback', { id: this.currentTrack.id })
-      );
+      return this.currentTrack.name || '';
     },
     volume: {
       get() {
