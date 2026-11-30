@@ -354,6 +354,8 @@ export default {
       background: '',
       previousBackground: '',
       gradientTransitionActive: false,
+      gradientTransitionBusy: false,
+      pendingGradientBackground: '',
       gradientTransitionTimer: null,
       rightClickLyric: null,
     };
@@ -743,19 +745,30 @@ export default {
         });
     },
     setGradientBackground(nextBackground) {
-      if (nextBackground === this.background) return;
-      clearTimeout(this.gradientTransitionTimer);
       if (!nextBackground) {
+        clearTimeout(this.gradientTransitionTimer);
+        this.gradientTransitionBusy = false;
+        this.pendingGradientBackground = '';
         this.previousBackground = '';
         this.background = '';
         this.gradientTransitionActive = false;
         return;
       }
+      if (nextBackground === this.background) {
+        this.pendingGradientBackground = '';
+        return;
+      }
+      if (nextBackground === this.pendingGradientBackground) return;
+      if (this.gradientTransitionBusy) {
+        this.pendingGradientBackground = nextBackground;
+        return;
+      }
+
+      this.gradientTransitionBusy = true;
       this.previousBackground = this.background;
       this.background = nextBackground;
       this.gradientTransitionActive = false;
       this.$nextTick(() => {
-        // Start the crossfade only after the new layer has rendered transparent.
         this.$refs.currentGradientLayer?.getBoundingClientRect();
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
@@ -764,6 +777,12 @@ export default {
             this.gradientTransitionTimer = setTimeout(() => {
               this.previousBackground = '';
               this.gradientTransitionActive = false;
+              this.gradientTransitionBusy = false;
+              this.gradientTransitionTimer = null;
+              const pendingBackground = this.pendingGradientBackground;
+              this.pendingGradientBackground = '';
+              if (pendingBackground && pendingBackground !== this.background)
+                this.setGradientBackground(pendingBackground);
             }, 720);
           });
         });
