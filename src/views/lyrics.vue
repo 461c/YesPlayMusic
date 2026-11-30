@@ -35,8 +35,8 @@
           :style="{ background: previousBackground }"
         ></div>
         <div
-          class="gradient-layer current"
           ref="currentGradientLayer"
+          class="gradient-layer current"
           :class="{
             'fade-in': previousBackground && !gradientTransitionActive,
           }"
@@ -340,7 +340,10 @@ export default {
   },
   data() {
     return {
-      desktopFullscreen: !isAndroid && (process.env.IS_ELECTRON === true || window.matchMedia('(pointer: fine)').matches),
+      desktopFullscreen:
+        !isAndroid &&
+        (process.env.IS_ELECTRON === true ||
+          window.matchMedia('(pointer: fine)').matches),
       lyricsInterval: null,
       lyric: [],
       tlyric: [],
