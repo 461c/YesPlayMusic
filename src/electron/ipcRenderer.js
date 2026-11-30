@@ -26,6 +26,7 @@ export function ipcRenderer(vueInstance) {
   });
 
   ipcRenderer.on('search', async () => {
+    if (store.state.settings.showExplore === false) return;
     if (store.state.showLyrics) store.commit('toggleLyrics');
     await self.$router.push({ name: 'explore' });
     await self.$nextTick();

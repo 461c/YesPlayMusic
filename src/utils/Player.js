@@ -296,7 +296,18 @@ export default class {
     const id = Number(state.trackId);
     if (!id || (id === this.currentTrackID && this.currentTrack.name)) return;
     this._selectNativeTrack(id);
-    const selected = this.currentTrack;
+    let selected = this.currentTrack;
+    if (!selected.name && state.title) {
+      selected.name = state.title;
+      selected.ar = [{ id: 0, name: state.artist || '' }];
+      selected.al = {
+        id: 0,
+        name: state.album || '',
+        picUrl: state.artwork || '',
+      };
+      this._currentTrack = { ...selected };
+      selected = this.currentTrack;
+    }
     if (!selected.dt && state.duration > 0)
       selected.dt = Math.round(state.duration * 1000);
     if (this._nativeMetadataId === id) return;

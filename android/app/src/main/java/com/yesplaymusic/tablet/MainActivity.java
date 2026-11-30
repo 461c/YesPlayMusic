@@ -370,6 +370,13 @@ public final class MainActivity extends Activity {
             JSONObject state = new JSONObject();
             state.put("ready", true);
             state.put("trackId", current == null ? "" : current.mediaId);
+            if (current != null) {
+                MediaMetadata metadata = current.mediaMetadata;
+                state.put("title", metadata.title == null ? "" : metadata.title.toString());
+                state.put("artist", metadata.artist == null ? "" : metadata.artist.toString());
+                state.put("album", metadata.albumTitle == null ? "" : metadata.albumTitle.toString());
+                state.put("artwork", metadata.artworkUri == null ? "" : metadata.artworkUri.toString());
+            }
             state.put("position", Math.max(0, controller.getCurrentPosition()) / 1000.0);
             state.put("duration", Math.max(0, controller.getDuration()) / 1000.0);
             state.put("playing", controller.isPlaying());

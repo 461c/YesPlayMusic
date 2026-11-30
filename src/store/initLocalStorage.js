@@ -33,6 +33,7 @@ let localStorage = {
     enableDiscordRichPresence: false,
     enableGlobalShortcut: true,
     showSystemStatusBar: true,
+    showExplore: true,
     floatingPlayer: true,
     playerButtons: {},
     showPlayCounts: true,

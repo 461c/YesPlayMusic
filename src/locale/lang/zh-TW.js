@@ -362,6 +362,7 @@ export default {
     others: '其他',
     customization: '自訂',
     sync: {
+      cloudBackup: '雲端備份',
       title: '同步設定',
       export: '匯出至雲端',
       exporting: '正在匯出…',
@@ -415,6 +416,7 @@ export default {
       interface: '介面',
       statusBar: '顯示系統狀態列',
       statusBarHint: '顯示時間、電量等資訊。',
+      showExplore: '顯示發現頁',
       floatingPlayer: '懸浮播放列',
       floatingPlayerHint: '關閉後貼齊螢幕底部。',
       playCounts: '顯示播放次數',

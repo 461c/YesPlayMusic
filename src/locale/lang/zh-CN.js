@@ -366,6 +366,7 @@ export default {
     others: '其他',
     customization: '自定义',
     sync: {
+      cloudBackup: '云盘备份',
       title: '同步设置',
       export: '导出到云盘',
       exporting: '正在导出…',
@@ -419,6 +420,7 @@ export default {
       interface: '界面',
       statusBar: '显示系统状态栏',
       statusBarHint: '显示时间、电量等信息。',
+      showExplore: '显示发现页',
       floatingPlayer: '悬浮播放栏',
       floatingPlayerHint: '关闭后贴合屏幕底部。',
       playCounts: '显示播放量',

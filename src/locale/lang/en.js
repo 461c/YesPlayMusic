@@ -386,6 +386,7 @@ export default {
     others: 'Others',
     customization: 'Customization',
     sync: {
+      cloudBackup: 'Cloud backup',
       title: 'Settings sync',
       export: 'Export to cloud',
       exporting: 'Exporting…',
@@ -442,6 +443,7 @@ export default {
       interface: 'Interface',
       statusBar: 'System status bar',
       statusBarHint: 'Show time and battery.',
+      showExplore: 'Show Explore',
       floatingPlayer: 'Floating player bar',
       floatingPlayerHint: 'Turn off to dock at the bottom.',
       playCounts: 'Show play counts',

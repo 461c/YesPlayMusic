@@ -1,4 +1,5 @@
 import Vue from 'vue';
+import store from '@/store';
 import { archiveMode } from '@/utils/archiveMode';
 import { libraryScope } from '@/utils/offlineLibrary';
 import VueRouter from 'vue-router';
@@ -152,6 +153,9 @@ VueRouter.prototype.push = function push(location) {
 };
 
 router.beforeEach((to, from, next) => {
+  if (to.name === 'explore' && store.state.settings.showExplore === false) {
+    return next({ name: 'library', replace: true });
+  }
   // 需要登录的逻辑
   if (to.meta.requireAccountLogin) {
     if (isAccountLoggedIn()) {

@@ -177,41 +177,6 @@
         tabindex="0"
         class="settings-panel"
         ><div class="settings-cards"
-          ><section v-if="isAndroid || isElectron" class="settings-card"
-            ><h4 class="card-heading">{{
-              $t('settings.cachePanel.storage')
-            }}</h4
-            ><div class="cache-overview">
-              <div class="cache-metric">
-                <span>{{ $t('settings.cachePanel.artworkCache') }}</span>
-                <strong>{{ artworkCache.size }}</strong>
-                <small>{{
-                  $t('settings.cachePanel.artworkCount', {
-                    count: artworkCache.count,
-                  })
-                }}</small>
-              </div>
-              <div class="cache-actions">
-                <button
-                  :disabled="cacheClearing || manualCacheBusy"
-                  @click="clearCache()"
-                  >{{
-                    cacheClearing
-                      ? $t('settings.cachePanel.clearing')
-                      : $t('settings.clearSongsCache')
-                  }}</button
-                >
-                <button
-                  :disabled="artworkClearing || manualCacheBusy"
-                  @click="clearArtworkCache"
-                  >{{
-                    artworkClearing
-                      ? $t('settings.cachePanel.clearing')
-                      : $t('settings.cachePanel.clearArtwork')
-                  }}</button
-                >
-              </div>
-            </div></section
           ><section class="settings-card" v-if="isAndroid || isElectron"
             ><h4 class="card-heading">{{
               $t('settings.cachePanel.automatic')
@@ -252,6 +217,41 @@
                   <option :value="4096"> 4GB </option>
                   <option :value="8192"> 8GB </option>
                 </select>
+              </div>
+            </div></section
+          ><section v-if="isAndroid || isElectron" class="settings-card"
+            ><h4 class="card-heading">{{
+              $t('settings.cachePanel.storage')
+            }}</h4
+            ><div class="cache-overview">
+              <div class="cache-metric">
+                <span>{{ $t('settings.cachePanel.artworkCache') }}</span>
+                <strong>{{ artworkCache.size }}</strong>
+                <small>{{
+                  $t('settings.cachePanel.artworkCount', {
+                    count: artworkCache.count,
+                  })
+                }}</small>
+              </div>
+              <div class="cache-actions">
+                <button
+                  :disabled="cacheClearing || manualCacheBusy"
+                  @click="clearCache()"
+                  >{{
+                    cacheClearing
+                      ? $t('settings.cachePanel.clearing')
+                      : $t('settings.clearSongsCache')
+                  }}</button
+                >
+                <button
+                  :disabled="artworkClearing || manualCacheBusy"
+                  @click="clearArtworkCache"
+                  >{{
+                    artworkClearing
+                      ? $t('settings.cachePanel.clearing')
+                      : $t('settings.cachePanel.clearArtwork')
+                  }}</button
+                >
               </div>
             </div></section
           ><section class="settings-card"
@@ -362,8 +362,25 @@
             </div></section
           >
           <section class="settings-card"
-            ><h4 class="card-heading">{{ $t('settings.page.interface') }}</h4
-            ><div v-if="isAndroid" class="item"
+            ><h4 class="card-heading">{{ $t('settings.page.interface') }}</h4>
+            <div class="item">
+              <div class="left">
+                <label class="title" for="show-explore">{{
+                  $t('settings.page.showExplore')
+                }}</label>
+              </div>
+              <div class="right">
+                <div class="toggle">
+                  <input
+                    id="show-explore"
+                    v-model="showExplore"
+                    type="checkbox"
+                  />
+                  <label for="show-explore" aria-hidden="true"></label>
+                </div>
+              </div>
+            </div>
+            <div v-if="isAndroid" class="item"
               ><div class="left"
                 ><div class="title">{{ $t('settings.page.statusBar') }}</div
                 ><div class="description">{{
@@ -517,42 +534,7 @@
         tabindex="0"
         class="settings-panel"
         ><div class="settings-cards">
-          <section class="settings-card settings-about-card">
-            <h4 class="card-heading">{{ $t('settings.page.about') }}</h4>
-            <p class="about-attribution"
-              >{{ $t('settings.page.madeBy') }}
-              <a
-                href="https://github.com/qier222"
-                target="_blank"
-                rel="noopener noreferrer"
-                >QIER222</a
-              >
-              · {{ $t('settings.page.forkMaintained') }}
-              <a
-                href="https://kuanzzz.pages.dev"
-                target="_blank"
-                rel="noopener noreferrer"
-                >kuanzzz.pages.dev</a
-              >
-            </p>
-            <p class="about-license">{{ $t('settings.page.licenseNote') }}</p>
-            <p class="about-links">
-              <a
-                href="https://github.com/qier222/YesPlayMusic"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ $t('settings.page.upstreamRepository') }}</a
-              >
-              <span> · </span>
-              <a
-                href="https://github.com/461c/YesPlayMusic"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{ $t('settings.page.forkRepository') }}</a
-              >
-              <span class="about-version">v{{ version }}</span>
-            </p> </section
-          ><SettingsSync v-if="isAndroid || isElectron" /><section
+          <SettingsSync v-if="isAndroid || isElectron" /><section
             class="settings-card"
             v-if="isAndroid"
             ><h4 class="card-heading">{{
@@ -1152,8 +1134,23 @@
                   :placeholder="$t('settings.page.ipAddress')"
                   :disabled="!enableRealIP"
                 /> </div></div
-          ></section> </div></section></div
-  ></div>
+          ></section>
+          <section class="settings-card">
+            <h4 class="card-heading">{{ $t('settings.page.about') }}</h4>
+            <div class="item">
+              <a
+                class="fork-link"
+                href="https://github.com/461c/YesPlayMusic"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ $t('settings.page.forkRepository') }}</a
+              >
+            </div>
+          </section>
+        </div></section
+      ></div
+    ></div
+  >
 </template>
 
 <script>
@@ -1169,7 +1166,6 @@ import {
 import { clearDB } from '@/utils/db';
 import { applyCustomCss } from '@/utils/customCss';
 import { isAndroid } from '@/utils/androidAudio';
-import pkg from '../../package.json';
 import PlayerButtonSettings from '@/components/PlayerButtonSettings.vue';
 import SettingsSync from '@/components/SettingsSync.vue';
 import { libraryCacheManager } from '@/utils/libraryCache';
@@ -1254,6 +1250,14 @@ export default {
       },
       set(value) {
         this.$store.commit('updateSettings', { key: 'archiveMode', value });
+      },
+    },
+    showExplore: {
+      get() {
+        return this.settings.showExplore !== false;
+      },
+      set(value) {
+        this.$store.commit('updateSettings', { key: 'showExplore', value });
       },
     },
     floatingPlayer: {
@@ -1343,9 +1347,6 @@ export default {
     },
     isLinux() {
       return process.platform === 'linux';
-    },
-    version() {
-      return pkg.version;
     },
     showUserInfo() {
       return isLooseLoggedIn() && this.data.user.nickname;
@@ -2646,6 +2647,7 @@ input[type='number'] {
   gap: 16px;
 }
 .cache-overview {
+  border-top: 1px solid rgba(128, 128, 128, 0.1);
   padding: 18px 0 12px;
 }
 .cache-metric {
@@ -2674,16 +2676,8 @@ input[type='number'] {
   gap: 10px;
   margin-top: 14px;
 }
-.settings-about-card p {
-  margin: 10px 0;
-  line-height: 1.65;
-}
-.settings-about-card a {
+.fork-link {
   color: inherit;
-}
-.about-version {
-  float: right;
-  opacity: 0.58;
 }
 .settings-card {
   min-width: 0;
@@ -2692,7 +2686,7 @@ input[type='number'] {
   border-radius: 18px;
   background: var(--color-body-bg);
 }
-.card-heading {
+.settings-card ::v-deep .card-heading {
   margin: 0 0 4px;
   padding-bottom: 12px;
   font-size: 13px;
@@ -2700,7 +2694,7 @@ input[type='number'] {
   letter-spacing: 0.4px;
   opacity: 0.66;
 }
-.settings-card .item {
+.settings-card ::v-deep .item {
   margin: 0;
   padding: 18px 0;
   gap: 28px;
@@ -2737,13 +2731,13 @@ input[type='number'] {
     overflow-wrap: anywhere;
   }
 }
-.settings-card .item {
+.settings-card ::v-deep .item {
   color: inherit;
 }
-.settings-card .item > .right > button {
+.settings-card ::v-deep .item > .right > button {
   white-space: nowrap;
 }
-.settings-card button:focus-visible,
+.settings-card ::v-deep button:focus-visible,
 .settings-card select:focus-visible,
 .settings-card input:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -2763,8 +2757,10 @@ input[type='number'] {
   background-repeat: no-repeat;
   background-position: right 13px center;
 }
-.settings-card button,
+.settings-card ::v-deep button,
 .login-entry button {
+  color: var(--color-text);
+  background: var(--color-secondary-bg);
   padding: 10px 14px;
   font-size: 13px;
   font-weight: 550;
@@ -2834,6 +2830,9 @@ input[type='number'] {
 .settings-card #shortcut-table {
   overflow-x: auto;
   padding-bottom: 12px;
+}
+.settings-card > .unm-configuration {
+  border-top: 1px solid rgba(128, 128, 128, 0.1);
 }
 .settings-card .unm-configuration > h4,
 .settings-card > div > h4 {
@@ -2908,7 +2907,7 @@ input[type='number'] {
     padding: 18px 16px 4px;
     border-radius: 16px;
   }
-  .settings-card .item {
+  .settings-card ::v-deep .item {
     gap: 16px;
     padding: 16px 0;
     > .right {
@@ -2943,7 +2942,7 @@ input[type='number'] {
   .settings-tabs button span {
     display: none;
   }
-  .settings-card .item {
+  .settings-card ::v-deep .item {
     gap: 10px;
   }
   .settings-card select {

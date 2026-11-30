@@ -16,6 +16,7 @@
       </div>
       <div class="navigation-links">
         <router-link
+          v-if="settings.showExplore !== false"
           to="/explore"
           :class="{ active: $route.name === 'explore' }"
           >{{ $t('nav.explore') }}</router-link
