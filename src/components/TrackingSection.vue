@@ -24,7 +24,13 @@
             >
           </div>
           <dl class="stats"
-            ><div v-for="stat in profileStats" :key="stat.label"
+            ><div
+              v-for="stat in profileStats"
+              :key="stat.label"
+              :class="{
+                'special-identity':
+                  stat.label === $t('tracking.specialIdentity'),
+              }"
               ><dt>{{ stat.label }}</dt
               ><dd>{{ stat.value }}</dd></div
             ></dl
@@ -857,6 +863,11 @@ small {
     font-size: 21px;
     line-height: 1.35;
   }
+}
+.stats .special-identity dd {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
 }
 @media (max-width: 900px) {
   .stats {

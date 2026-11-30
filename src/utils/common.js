@@ -236,12 +236,17 @@ export function changeThemeColor(themeColor, appearance) {
   }
   const readableAccent =
     '#' + readable.map(value => value.toString(16).padStart(2, '0')).join('');
+  const effectivePrimary =
+    themeColor === 'system' && windowsAccent ? readableAccent : theme.primary;
   const tokens = {
-    '--color-primary': theme.primary,
+    '--color-primary': effectivePrimary,
     '--color-primary-readable': readableAccent,
     '--color-primary-bg': theme.primaryBg,
     '--color-primary-bg-for-transparent': theme.primaryBgForTransparent,
-    '--color-primary-gradient': theme.primaryGradient || theme.primary,
+    '--color-primary-gradient':
+      themeColor === 'system' && windowsAccent
+        ? effectivePrimary
+        : theme.primaryGradient || theme.primary,
     '--color-on-primary': '#ffffff',
     '--color-secondary-bg': dark ? '#242424' : '#f5f5f5',
     '--color-secondary-bg-for-transparent': dark
