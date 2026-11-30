@@ -3,11 +3,11 @@
   "platform": "win32",
   "arch": "x64",
   "target": "nsis",
-  "sourceSha": "41ac0903865d598339d17ccedbe6910fee2d054d",
-  "runUrl": "https://github.com/461c/YesPlayMusic/actions/runs/46342683444",
-  "builtAt": "2026-11-30T02:47:59.446Z",
+  "sourceSha": "e86df62956fe19c4ebd14fa43b794f8406f35ef9",
+  "runUrl": "https://github.com/461c/YesPlayMusic/actions/runs/46344218803",
+  "builtAt": "2026-11-30T03:03:12.989Z",
   "installer": "YesPlayMusic-Setup-x64.exe",
   "originalName": "YesPlayMusic-Setup-0.4.11-x64.exe",
-  "size": 64438402,
-  "sha256": "2d2f7bd60d9c2d1de822c8d14ad1cf307385d2610e0447767c5aa38769165b20"
+  "size": 64438051,
+  "sha256": "1777a3e2cfe614ab49da54184f61c31cb32d2381d27e7023330eb03ef2e579af"
 }
