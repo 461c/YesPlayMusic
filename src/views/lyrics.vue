@@ -38,7 +38,7 @@
           ref="currentGradientLayer"
           class="gradient-layer current"
           :class="{
-            'fade-in': previousBackground && !gradientTransitionActive,
+            'fade-in': !gradientTransitionActive,
           }"
           :style="{ background }"
         ></div>
@@ -748,16 +748,17 @@ export default {
     setGradientBackground(nextBackground) {
       if (nextBackground === this.background) return;
       clearTimeout(this.gradientTransitionTimer);
-      const previous = this.background;
-      this.previousBackground = previous;
-      this.background = nextBackground;
-      this.gradientTransitionActive = false;
-      if (!previous) {
+      if (!nextBackground) {
         this.previousBackground = '';
+        this.background = '';
+        this.gradientTransitionActive = false;
         return;
       }
+      this.previousBackground = this.background;
+      this.background = nextBackground;
+      this.gradientTransitionActive = false;
       this.$nextTick(() => {
-        // Flush the initial transparent state before starting the crossfade.
+        // Start the crossfade only after the new layer has rendered transparent.
         this.$refs.currentGradientLayer?.getBoundingClientRect();
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
