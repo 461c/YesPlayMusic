@@ -11,7 +11,6 @@ import { archiveMode } from '@/utils/archiveMode';
 import {
   cacheTrackSource,
   getTrackSource,
-  hasTrackSource,
   playableLibraryIds,
 } from '@/utils/db';
 import { isCreateMpris, isCreateTray } from '@/utils/platform';
@@ -23,7 +22,6 @@ import { decode as base642Buffer } from '@/utils/base64';
 const PLAY_PAUSE_FADE_DURATION = 200;
 
 const INDEX_IN_PLAY_NEXT = -1;
-const activeDownloads = new Set();
 
 /**
  * @readonly
@@ -434,7 +432,7 @@ export default class {
       });
     }
   }
-  _playAudioSource(source, autoplay = true, retry = true) {
+  _playAudioSource(source, autoplay = true) {
     if (isAndroid) {
       this._howler?.unload();
       this._howler = new AndroidAudio(this, source);
@@ -442,10 +440,6 @@ export default class {
       return;
     }
     Howler.unload();
-    for (const url of this.createdBlobRecords) {
-      URL.revokeObjectURL(url);
-    }
-    this.createdBlobRecords = source.startsWith('blob:') ? [source] : [];
     this._howler = new Howl({
       src: [source],
       html5: true,
@@ -455,7 +449,6 @@ export default class {
         this._nextTrackCallback();
       },
     });
-    const trackId = this.currentTrackID;
     const sound = this._howler;
     sound._listeningClock = new ListeningClock();
     sound.on('play', () => sound._listeningClock.setPlaying(true));
@@ -472,26 +465,27 @@ export default class {
       );
     });
     this._howler.on('loaderror', (_, errCode) => {
-      if (sound !== this._howler || trackId !== this.currentTrackID) return;
-      console.warn('[audio] load failed', errCode, source.startsWith('blob:'));
-      if (!retry || archiveMode() || navigator.onLine === false) {
-        store.dispatch('showToast', '音频加载失败，请检查网络或歌曲缓存');
-        return;
+      // https://developer.mozilla.org/en-US/docs/Web/API/MediaError/code
+      // code 3: MEDIA_ERR_DECODE
+      if (errCode === 3) {
+        this._playNextTrack(this._isPersonalFM);
+      } else if (errCode === 4) {
+        // code 4: MEDIA_ERR_SRC_NOT_SUPPORTED
+        store.dispatch('showToast', `无法播放: 不支持的音频格式`);
+        this._playNextTrack(this._isPersonalFM);
+      } else {
+        const t = this.progress;
+        this._replaceCurrentTrackAudio(this.currentTrack, false, false).then(
+          replaced => {
+            // 如果 replaced 为 false，代表当前的 track 已经不是这里想要替换的track
+            // 此时则不修改当前的歌曲进度
+            if (replaced) {
+              this._howler?.seek(t);
+              this.play();
+            }
+          }
+        );
       }
-      const position = sound.seek();
-      const resume = autoplay || this.playing;
-      this._getAudioSource(this.currentTrack, true).then(fresh => {
-        if (sound !== this._howler || trackId !== this.currentTrackID) {
-          if (fresh?.startsWith('blob:')) URL.revokeObjectURL(fresh);
-          return;
-        }
-        if (!fresh) {
-          store.dispatch('showToast', '未获取到可播放地址');
-          return;
-        }
-        this._playAudioSource(fresh, resume, false);
-        if (position > 0) this._howler.seek(position);
-      });
     });
     if (autoplay) {
       this.play();
@@ -503,12 +497,26 @@ export default class {
     this.setOutputDevice();
   }
   _getAudioSourceBlobURL(data) {
-    return URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+    // Create a new object URL.
+    const source = URL.createObjectURL(new Blob([data]));
+
+    // Clean up the previous object URLs since we've created a new one.
+    // Revoke object URLs can release the memory taken by a Blob,
+    // which occupied a large proportion of memory.
+    for (const url in this.createdBlobRecords) {
+      URL.revokeObjectURL(url);
+    }
+
+    // Then, we replace the createBlobRecords with new one with
+    // our newly created object URL.
+    this.createdBlobRecords = [source];
+
+    return source;
   }
   _getAudioSourceFromCache(id) {
     if (isAndroid) return Promise.resolve(null);
     return getTrackSource(id).then(t => {
-      if (!t?.source?.size && !t?.source?.byteLength) return null;
+      if (!t) return null;
       return this._getAudioSourceBlobURL(t.source);
     });
   }
@@ -516,14 +524,14 @@ export default class {
     if (isAndroid) {
       return Promise.resolve(`ypm://track/${track.id}`);
     }
-    if (process.env.IS_ELECTRON || isAccountLoggedIn()) {
+    if (isAccountLoggedIn()) {
       return getMP3(track.id).then(result => {
-        if (!result?.data?.[0]) return null;
+        if (!result.data[0]) return null;
         if (!result.data[0].url) return null;
         if (result.data[0].freeTrialInfo != null) return null; // 跳过只能试听的歌曲
         const source = result.data[0].url.replace(/^http:/, 'https:');
         if (store.state.settings.automaticallyCacheSongs) {
-          this._cacheInBackground(track, source, result.data[0].br);
+          cacheTrackSource(track, source, result.data[0].br);
         }
         return source;
       });
@@ -533,7 +541,7 @@ export default class {
       });
     }
   }
-  async _getAudioSourceFromUnblockMusic(track, cacheOnly = false) {
+  async _getAudioSourceFromUnblockMusic(track) {
     console.debug(`[debug][Player.js] _getAudioSourceFromUnblockMusic`);
 
     if (
@@ -587,15 +595,10 @@ export default class {
         retrieveSongInfo.source === 'bilibili'
           ? `data:application/octet-stream;base64,${retrieveSongInfo.url}`
           : retrieveSongInfo.url;
-      this._cacheInBackground(
-        track,
-        url,
-        128000,
-        `unm:${retrieveSongInfo.source}`
-      );
+      cacheTrackSource(track, url, 128000, `unm:${retrieveSongInfo.source}`);
     }
 
-    if (cacheOnly || !retrieveSongInfo) {
+    if (!retrieveSongInfo) {
       return null;
     }
 
@@ -606,41 +609,15 @@ export default class {
     const buffer = base642Buffer(retrieveSongInfo.url);
     return this._getAudioSourceBlobURL(buffer);
   }
-  async _cacheInBackground(track, ...args) {
-    const id = String(track.id);
-    if (activeDownloads.has(id) || activeDownloads.size >= 2) return;
-    activeDownloads.add(id);
-    try {
-      await cacheTrackSource(track, ...args);
-    } catch (error) {
-      console.warn('[cache] write failed', error.name);
-    } finally {
-      activeDownloads.delete(id);
-    }
-  }
-  async _getAudioSource(track, skipCache = false) {
+  _getAudioSource(track) {
     if (isAndroid) return this._getAudioSourceFromNetease(track);
-    if (!skipCache) {
-      try {
-        const cached = await this._getAudioSourceFromCache(String(track.id));
-        if (cached) return cached;
-      } catch (error) {
-        console.warn('[cache] read failed', error.name);
-      }
-    }
-    if (archiveMode() || navigator.onLine === false) return null;
-    try {
-      const source = await this._getAudioSourceFromNetease(track);
-      if (source) return source;
-    } catch (error) {
-      console.warn('[audio] song URL failed', error.response?.status);
-    }
-    if (process.env.IS_ELECTRON && !isAccountLoggedIn())
-      return `https://music.163.com/song/media/outer/url?id=${track.id}`;
-    return this._getAudioSourceFromUnblockMusic(track).catch(error => {
-      console.warn('[audio] alternate source failed', error.name);
-      return null;
-    });
+    return this._getAudioSourceFromCache(String(track.id))
+      .then(source => {
+        return source ?? this._getAudioSourceFromNetease(track);
+      })
+      .then(source => {
+        return source ?? this._getAudioSourceFromUnblockMusic(track);
+      });
   }
   _replaceCurrentTrack(
     id,
@@ -659,11 +636,7 @@ export default class {
       return this._replaceCurrentTrackAudio(this.currentTrack, autoplay, false);
     }
     return getTrackDetail(id).then(data => {
-      const track = data?.songs?.[0];
-      if (!track) {
-        store.dispatch('showToast', '未获取到歌曲详情');
-        return false;
-      }
+      const track = data.songs[0];
       this._currentTrack = track;
       this._updateMediaSessionMetaData(track);
       return this._replaceCurrentTrackAudio(
@@ -684,14 +657,16 @@ export default class {
     ifUnplayableThen = UNPLAYABLE_CONDITION.PLAY_NEXT_TRACK
   ) {
     return this._getAudioSource(track).then(source => {
-      if (track.id !== this.currentTrackID) {
-        if (source?.startsWith('blob:')) URL.revokeObjectURL(source);
-        return false;
-      }
       if (source) {
-        this._playAudioSource(source, autoplay);
-        if (isCacheNextTrack) this._cacheNextTrack();
-        return true;
+        let replaced = false;
+        if (track.id === this.currentTrackID) {
+          this._playAudioSource(source, autoplay);
+          replaced = true;
+        }
+        if (isCacheNextTrack) {
+          this._cacheNextTrack();
+        }
+        return replaced;
       } else {
         store.dispatch('showToast', `无法播放 ${track.name}`);
         switch (ifUnplayableThen) {
@@ -712,24 +687,17 @@ export default class {
       }
     });
   }
-  async _cacheNextTrack() {
-    if (isAndroid || !store.state.settings.automaticallyCacheSongs) return;
+  _cacheNextTrack() {
+    if (isAndroid) return;
     let nextTrackID = this._isPersonalFM
       ? this._personalFMNextTrack?.id ?? 0
       : this._getNextTrack()[0];
-    if (!nextTrackID || activeDownloads.size >= 2) return;
-    if (activeDownloads.has(String(nextTrackID))) return;
+    if (!nextTrackID) return;
     if (this._personalFMTrack.id == nextTrackID) return;
-    try {
-      if (await hasTrackSource(nextTrackID)) return;
-      const data = await getTrackDetail(nextTrackID);
-      const track = data.songs[0];
-      if (!track) return;
-      const source = await this._getAudioSourceFromNetease(track);
-      if (!source) await this._getAudioSourceFromUnblockMusic(track, true);
-    } catch (error) {
-      console.debug('[Player] Preload failed', error);
-    }
+    getTrackDetail(nextTrackID).then(data => {
+      let track = data.songs[0];
+      this._getAudioSource(track);
+    });
   }
   _loadSelfFromLocalStorage() {
     const player = JSON.parse(localStorage.getItem('player'));

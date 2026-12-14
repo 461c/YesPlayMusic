@@ -6,22 +6,6 @@ import store from '@/store';
 
 const db = new Dexie('yesplaymusic');
 
-// Keep audio out of size, eviction and download-state queries.
-db.version(5)
-  .stores({ trackMeta: '&id, createTime' })
-  .upgrade(async tx => {
-    const rows = [];
-    await tx.table('trackSources').each(track => {
-      rows.push({
-        id: track.id,
-        bytes: track.source?.byteLength || track.source?.size || 0,
-        requestedLevel: track.requestedLevel,
-        createTime: track.createTime || 0,
-      });
-    });
-    await tx.table('trackMeta').bulkPut(rows);
-  });
-
 db.version(4).stores({
   trackDetail: '&id, updateTime',
   lyric: '&id, updateTime',
@@ -45,6 +29,8 @@ db.version(1).stores({
   trackSources: '&id',
 });
 
+let tracksCacheBytes = 0;
+
 // 等待 settings 可用
 async function waitForSettingsReady(timeoutMs = 5000) {
   const interval = 100;
@@ -67,7 +53,16 @@ async function initTracksCacheBytes() {
   if (!process.env.IS_ELECTRON) return;
   try {
     await waitForSettingsReady();
-    await deleteExcessCache();
+    const all = await db.trackSources.toArray();
+    tracksCacheBytes = all.reduce(
+      (sum, t) => sum + (t?.source?.byteLength || 0),
+      0
+    );
+    console.debug(
+      '[debug][db.js] initTracksCacheBytes, total bytes:',
+      tracksCacheBytes
+    );
+    deleteExcessCache();
   } catch (err) {
     console.debug('[debug][db.js] initTracksCacheBytes failed', err);
   }
@@ -77,28 +72,30 @@ async function initTracksCacheBytes() {
 initTracksCacheBytes();
 
 async function deleteExcessCache() {
-  const limit = Number(store.state.settings.cacheLimit) * 1024 * 1024;
-  if (archiveMode() || !limit) return;
+  if (archiveMode()) return;
+  if (
+    store.state.settings.cacheLimit === false ||
+    tracksCacheBytes < store.state.settings.cacheLimit * Math.pow(1024, 2)
+  ) {
+    return;
+  }
   try {
-    await db.transaction('rw', db.trackSources, db.trackMeta, async () => {
-      const rows = await db.trackMeta.orderBy('createTime').toArray();
-      let used = rows.reduce((sum, row) => sum + row.bytes, 0);
-      if (used <= limit) return;
-      const pinned = new Set(
-        JSON.parse(localStorage.getItem('preserved-audio') || '[]')
-      );
-      const ids = [];
-      for (const row of rows) {
-        if (pinned.has(String(row.id))) continue;
-        ids.push(row.id);
-        used -= row.bytes;
-        if (used <= limit) break;
-      }
-      await db.trackSources.bulkDelete(ids);
-      await db.trackMeta.bulkDelete(ids);
-    });
+    const pinned = new Set(
+      JSON.parse(localStorage.getItem('preserved-audio') || '[]')
+    );
+    const delCache = await db.trackSources
+      .orderBy('createTime')
+      .filter(track => !pinned.has(String(track.id)))
+      .first();
+    if (!delCache) return;
+    await db.trackSources.delete(delCache.id);
+    tracksCacheBytes -= delCache.source.byteLength;
+    console.debug(
+      `[debug][db.js] deleteExcessCacheSucces, track: ${delCache.name}, size: ${delCache.source.byteLength}, cacheSize:${tracksCacheBytes}`
+    );
+    deleteExcessCache();
   } catch (error) {
-    console.debug('[cache] eviction failed', error);
+    console.debug('[debug][db.js] deleteExcessCacheFailed', error);
   }
 }
 
@@ -115,49 +112,52 @@ export function cacheTrackSource(
     (trackInfo.ar && trackInfo.ar[0]?.name) ||
     (trackInfo.artists && trackInfo.artists[0]?.name) ||
     'Unknown';
+  let cover = trackInfo.al?.picUrl || trackInfo.album?.picUrl || '';
+  if (cover.slice(0, 5) !== 'https') {
+    cover = 'https' + cover.slice(4);
+  }
+  if (!options.manual && cover) {
+    axios.get(`${cover}?param=512y512`).catch(() => {});
+    axios.get(`${cover}?param=224y224`).catch(() => {});
+    axios.get(`${cover}?param=1024y1024`).catch(() => {});
+  }
   return axios
     .get(url, {
-      responseType: options.manual ? 'arraybuffer' : 'blob',
+      responseType: 'arraybuffer',
       signal: options.signal,
-      timeout: 180000,
+      timeout: options.manual ? 180000 : 0,
       onDownloadProgress: options.onDownloadProgress,
     })
     .then(async response => {
       if (options.current && !options.current())
         throw new Error('账号已切换或任务已停止');
-      const bytes = response.data?.byteLength || response.data?.size;
-      const mime = response.headers?.['content-type'] || '';
       if (
-        !bytes ||
-        /^(text\/|application\/(json|xml))/i.test(mime) ||
-        (options.expectedSize && bytes !== options.expectedSize)
+        !response.data?.byteLength ||
+        (options.expectedSize &&
+          response.data.byteLength !== options.expectedSize)
       )
         throw new Error('音乐缓存不完整，保留已有缓存');
-      const id = Number(trackInfo.id);
-      const createTime = Date.now();
-      const requestedLevel = options.requestedLevel;
-      await db.transaction('rw', db.trackSources, db.trackMeta, async () => {
-        if (options.manual) {
-          const previous = await db.trackMeta.get(id);
-          const change = bytes - (previous?.bytes || 0);
-          const limit = Number(store.state.settings.cacheLimit) * 1024 * 1024;
-          if (limit && (await countDBSize()).bytes + change > limit)
-            throw new Error('缓存容量不足，请调整容量后继续');
-        }
-        if (options.current && !options.current())
-          throw new Error('账号已切换或任务已停止');
-        await db.trackSources.put({
-          id,
-          source: response.data,
-          bitRate,
-          requestedLevel,
-          from,
-          name,
-          artist,
-          createTime,
-        });
-        await db.trackMeta.put({ id, bytes, requestedLevel, createTime });
+      const previousBytes =
+        (await db.trackSources.get(Number(trackInfo.id)))?.source?.byteLength ||
+        0;
+      if (options.manual) {
+        const used = (await countDBSize())?.bytes || 0;
+        const limit = Number(store.state.settings.cacheLimit) * 1024 * 1024;
+        if (limit && used - previousBytes + response.data.byteLength > limit)
+          throw new Error('缓存容量不足，请调整容量后继续');
+      }
+      await db.trackSources.put({
+        id: trackInfo.id,
+        source: response.data,
+        bitRate,
+        requestedLevel: options.requestedLevel,
+        from,
+        name,
+        artist,
+        createTime: new Date().getTime(),
       });
+      console.debug(`[debug][db.js] cached track 👉 ${name} by ${artist}`);
+      tracksCacheBytes += response.data.byteLength - previousBytes;
       if (options.manual) {
         const pinned = JSON.parse(
           localStorage.getItem('preserved-audio') || '[]'
@@ -186,21 +186,17 @@ export async function getCachedTrackSourceStates(ids, requestedLevel) {
   const states = {};
   const keys = ids.map(Number);
   if (!keys.length) return states;
-  await db.trackMeta
+  await db.trackSources
     .where('id')
     .anyOf(keys)
     .each(track => {
       states[String(track.id)] =
-        track?.bytes &&
+        track?.source?.byteLength &&
         (!track.requestedLevel || track.requestedLevel === requestedLevel)
           ? 2
           : 0;
     });
   return states;
-}
-
-export async function hasTrackSource(id) {
-  return (await db.trackSources.where('id').equals(Number(id)).count()) > 0;
 }
 
 export function getTrackSource(id) {
@@ -225,13 +221,23 @@ export function cacheTrackDetail(track, privileges) {
 }
 
 export function getTrackDetailFromCache(ids) {
-  return db.trackDetail.bulkGet(ids.map(Number)).then(rows => {
-    if (rows.some(row => !row?.detail)) return undefined;
-    return {
-      songs: rows.map(row => row.detail),
-      privileges: rows.map(row => row.privileges),
-    };
-  });
+  return db.trackDetail
+    .filter(track => {
+      return ids.includes(String(track.id));
+    })
+    .toArray()
+    .then(tracks => {
+      const result = { songs: [], privileges: [] };
+      ids.map(id => {
+        const one = tracks.find(t => String(t.id) === id);
+        result.songs.push(one?.detail);
+        result.privileges.push(one?.privileges);
+      });
+      if (result.songs.includes(undefined)) {
+        return undefined;
+      }
+      return result;
+    });
 }
 
 export function cacheLyric(id, lyrics) {
@@ -267,38 +273,49 @@ export function getAlbumFromCache(id) {
 export function countDBSize() {
   let bytes = 0;
   let length = 0;
-  return db.trackMeta
+  return db.trackSources
     .each(track => {
-      const size = track.bytes;
+      const size = track?.source?.byteLength || track?.source?.size || 0;
       if (size > 0) {
         bytes += size;
         length++;
       }
     })
     .then(() => {
-      return { bytes, length };
+      const result = {
+        bytes,
+        length,
+      };
+      tracksCacheBytes = result.bytes;
+      console.debug(
+        `[debug][db.js] load tracksCacheBytes: ${tracksCacheBytes}`
+      );
+      return result;
     });
 }
 
-export async function clearDB() {
-  await db.transaction('rw', db.tables, () =>
-    Promise.all(db.tables.map(table => table.clear()))
-  );
+export function clearDB() {
+  return new Promise(resolve => {
+    db.tables.forEach(function (table) {
+      table.clear();
+    });
+    resolve();
+  });
 }
 
 // Local-only lookup for library search, including ordinary paginated track reads.
 export async function getSavedTrackDetails(ids) {
+  const known = new Set(ids.map(String));
   return db.trackDetail
-    .where('id')
-    .anyOf(ids.map(Number).filter(Number.isFinite))
+    .filter(row => known.has(String(row.id)))
     .toArray()
     .then(rows => rows.map(row => row.detail));
 }
 
 export function getSavedAlbums(ids) {
+  const known = new Set(ids.map(String));
   return db.album
-    .where('id')
-    .anyOf(ids.map(Number).filter(Number.isFinite))
+    .filter(row => known.has(String(row.id)))
     .toArray()
     .then(rows => rows.map(row => row.album));
 }

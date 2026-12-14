@@ -18,7 +18,6 @@
         @after-enter="refreshScrollHandle"
       >
         <keep-alive
-          :max="6"
           include="Home,Artist,ArtistMV,Next,Search,Explore,Library,Tracking"
         >
           <router-view :key="$route.fullPath" />
@@ -32,7 +31,9 @@
     <Toast />
     <ModalAddTrackToPlaylist v-if="isAccountLoggedIn" />
     <ModalNewPlaylist v-if="isAccountLoggedIn" />
-    <Lyrics v-if="enablePlayer" />
+    <transition v-if="enablePlayer" name="slide-up">
+      <Lyrics v-show="showLyrics" />
+    </transition>
   </div>
 </template>
 
@@ -75,7 +76,7 @@ export default {
         ? '100px'
         : '64px';
     },
-    ...mapState(['settings', 'player', 'enableScrolling']),
+    ...mapState(['showLyrics', 'settings', 'player', 'enableScrolling']),
     isAccountLoggedIn() {
       return isAccountLoggedIn();
     },
