@@ -245,7 +245,7 @@ export class CacheGovernor {
         this.requests = 0;
       }
       const next = Math.max(
-        this.last + API_INTERVAL_MS,
+        this.last + (this.continuous ? 0 : API_INTERVAL_MS),
         this.requests >= REQUESTS_PER_WINDOW ? this.since + BUDGET_WINDOW_MS : 0
       );
       if (now >= next) break;
@@ -450,6 +450,26 @@ class LibraryCacheManager {
     Vue.set(this.marks, target.key, record);
     await db.checks.put(JSON.parse(JSON.stringify(record)));
   }
+  async cacheRequest(config) {
+    if (!this.separate) return request(config);
+    this.guard();
+    const settings = this.store.state.settings;
+    const realIP =
+      process.env.VUE_APP_REAL_IP ||
+      (settings.enableRealIP && settings.realIP) ||
+      (config.url.startsWith('/song/') ? '211.161.244.70' : undefined);
+    const result = await window
+      .require('electron')
+      .ipcRenderer.invoke(
+        'cache-account',
+        config.url,
+        this.store.state.data.user?.userId,
+        { ...config.params, realIP }
+      );
+    if ([301, 401].includes(Number(result?.code)))
+      throw new Error('下载账号已失效，请重新扫码');
+    return result;
+  }
   async api(url, params) {
     await this.waitIfPaused();
     await this.governor.before(
@@ -469,7 +489,7 @@ class LibraryCacheManager {
     this.networkPending = true;
     let data;
     try {
-      data = await request({
+      data = await this.cacheRequest({
         url,
         params: { ...params, timestamp: Date.now() },
         signal: this.controller.signal,
@@ -775,7 +795,7 @@ class LibraryCacheManager {
     this.networkPending = true;
     let response;
     try {
-      response = await request({
+      response = await this.cacheRequest({
         url: '/song/url/v1',
         params: {
           id: track.id,
@@ -1006,9 +1026,13 @@ class LibraryCacheManager {
         } else if (await this.song(song)) cached++;
         else {
           unavailable++;
-          const preserved = await retainTracks([{ ...song, playable: false }]);
-          Object.assign(song, preserved[0]);
-          await cacheTrackDetail(song, song.privilege);
+          if (!this.separate) {
+            const preserved = await retainTracks([
+              { ...song, playable: false },
+            ]);
+            Object.assign(song, preserved[0]);
+            await cacheTrackDetail(song, song.privilege);
+          }
         }
         this.songDone++;
         this.currentTargetSongsDone++;
@@ -1144,10 +1168,27 @@ class LibraryCacheManager {
     this.governor = new CacheGovernor(this.scope, localStorage, ms =>
       this.waitForRequestSlot(ms)
     );
+    this.governor.continuous =
+      typeof process !== 'undefined' &&
+      process.env.IS_ELECTRON &&
+      localStorage.getItem('cache-continuous') === '1';
     this.governor.onWait = () => {
       this.stage = '等待接口请求间隔';
     };
     try {
+      this.separate =
+        typeof process !== 'undefined' &&
+        process.env.IS_ELECTRON &&
+        localStorage.getItem('cache-mode') === 'separate';
+      this.snapshots.clear();
+      if (this.separate)
+        await window
+          .require('electron')
+          .ipcRenderer.invoke(
+            'cache-account',
+            'profile',
+            this.store.state.data.user?.userId
+          );
       for (const target of list) {
         await this.waitIfPaused();
         this.guard();
@@ -1165,7 +1206,8 @@ class LibraryCacheManager {
           else await this.update(target);
           this.errors = 0;
         } catch (error) {
-          if (!this.current()) throw error;
+          if (!this.current() || /下载账号|cache-account/.test(error.message))
+            throw error;
           if (
             riskResponse(error?.response?.data || error) ||
             riskResponse(error)

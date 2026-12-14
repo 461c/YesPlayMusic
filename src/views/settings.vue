@@ -177,7 +177,12 @@
         tabindex="0"
         class="settings-panel"
         ><div class="settings-cards"
-          ><section class="settings-card" v-if="isAndroid || isElectron"
+          ><CacheAccount
+            v-if="isElectron"
+            :active="activeCategory === 'cache'"
+            :busy="manualCacheBusy" /><section
+            class="settings-card"
+            v-if="isAndroid || isElectron"
             ><h4 class="card-heading">{{
               $t('settings.cachePanel.automatic')
             }}</h4
@@ -1188,6 +1193,7 @@ import { clearDB } from '@/utils/db';
 import { applyCustomCss } from '@/utils/customCss';
 import { isAndroid } from '@/utils/androidAudio';
 import PlayerButtonSettings from '@/components/PlayerButtonSettings.vue';
+import CacheAccount from '@/components/CacheAccount.vue';
 import SettingsSync from '@/components/SettingsSync.vue';
 import { libraryCacheManager } from '@/utils/libraryCache';
 
@@ -1200,7 +1206,7 @@ const validShortcutCodes = ['=', '-', '~', '[', ']', ';', "'", ',', '.', '/'];
 
 export default {
   name: 'Settings',
-  components: { PlayerButtonSettings, SettingsSync },
+  components: { PlayerButtonSettings, SettingsSync, CacheAccount },
   data() {
     return {
       activeCategory: 'playback',

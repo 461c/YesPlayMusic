@@ -11,6 +11,7 @@ import { archiveMode } from '@/utils/archiveMode';
 import {
   cacheTrackSource,
   getTrackSource,
+  hasTrackSource,
   playableLibraryIds,
 } from '@/utils/db';
 import { isCreateMpris, isCreateTray } from '@/utils/platform';
@@ -440,6 +441,10 @@ export default class {
       return;
     }
     Howler.unload();
+    for (const url of this.createdBlobRecords) {
+      URL.revokeObjectURL(url);
+    }
+    this.createdBlobRecords = source.startsWith('blob:') ? [source] : [];
     this._howler = new Howl({
       src: [source],
       html5: true,
@@ -497,21 +502,7 @@ export default class {
     this.setOutputDevice();
   }
   _getAudioSourceBlobURL(data) {
-    // Create a new object URL.
-    const source = URL.createObjectURL(new Blob([data]));
-
-    // Clean up the previous object URLs since we've created a new one.
-    // Revoke object URLs can release the memory taken by a Blob,
-    // which occupied a large proportion of memory.
-    for (const url in this.createdBlobRecords) {
-      URL.revokeObjectURL(url);
-    }
-
-    // Then, we replace the createBlobRecords with new one with
-    // our newly created object URL.
-    this.createdBlobRecords = [source];
-
-    return source;
+    return URL.createObjectURL(new Blob([data]));
   }
   _getAudioSourceFromCache(id) {
     if (isAndroid) return Promise.resolve(null);
@@ -541,7 +532,7 @@ export default class {
       });
     }
   }
-  async _getAudioSourceFromUnblockMusic(track) {
+  async _getAudioSourceFromUnblockMusic(track, cacheOnly = false) {
     console.debug(`[debug][Player.js] _getAudioSourceFromUnblockMusic`);
 
     if (
@@ -598,7 +589,7 @@ export default class {
       cacheTrackSource(track, url, 128000, `unm:${retrieveSongInfo.source}`);
     }
 
-    if (!retrieveSongInfo) {
+    if (cacheOnly || !retrieveSongInfo) {
       return null;
     }
 
@@ -657,16 +648,14 @@ export default class {
     ifUnplayableThen = UNPLAYABLE_CONDITION.PLAY_NEXT_TRACK
   ) {
     return this._getAudioSource(track).then(source => {
+      if (track.id !== this.currentTrackID) {
+        if (source?.startsWith('blob:')) URL.revokeObjectURL(source);
+        return false;
+      }
       if (source) {
-        let replaced = false;
-        if (track.id === this.currentTrackID) {
-          this._playAudioSource(source, autoplay);
-          replaced = true;
-        }
-        if (isCacheNextTrack) {
-          this._cacheNextTrack();
-        }
-        return replaced;
+        this._playAudioSource(source, autoplay);
+        if (isCacheNextTrack) this._cacheNextTrack();
+        return true;
       } else {
         store.dispatch('showToast', `无法播放 ${track.name}`);
         switch (ifUnplayableThen) {
@@ -687,17 +676,23 @@ export default class {
       }
     });
   }
-  _cacheNextTrack() {
-    if (isAndroid) return;
+  async _cacheNextTrack() {
+    if (isAndroid || !store.state.settings.automaticallyCacheSongs) return;
     let nextTrackID = this._isPersonalFM
       ? this._personalFMNextTrack?.id ?? 0
       : this._getNextTrack()[0];
     if (!nextTrackID) return;
     if (this._personalFMTrack.id == nextTrackID) return;
-    getTrackDetail(nextTrackID).then(data => {
-      let track = data.songs[0];
-      this._getAudioSource(track);
-    });
+    try {
+      if (await hasTrackSource(nextTrackID)) return;
+      const data = await getTrackDetail(nextTrackID);
+      const track = data.songs[0];
+      if (!track) return;
+      const source = await this._getAudioSourceFromNetease(track);
+      if (!source) await this._getAudioSourceFromUnblockMusic(track, true);
+    } catch (error) {
+      console.debug('[Player] Preload failed', error);
+    }
   }
   _loadSelfFromLocalStorage() {
     const player = JSON.parse(localStorage.getItem('player'));

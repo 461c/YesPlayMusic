@@ -1,4 +1,5 @@
 'use strict';
+import registerCacheAccount from './electron/cacheAccount';
 import {
   app,
   protocol,
@@ -241,6 +242,7 @@ class Background {
     }
 
     this.window = new BrowserWindow(options);
+    registerCacheAccount(this.window);
 
     // hide menu bar on Microsoft Windows and Linux
     this.window.setMenuBarVisibility(false);

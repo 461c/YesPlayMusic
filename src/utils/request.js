@@ -48,7 +48,13 @@ service.interceptors.request.use(function (config) {
     window.YesPlayMusicAndroid.setCookie(cookie);
   }
 
-  if (!process.env.IS_ELECTRON && !config.url.includes('/login')) {
+  const songRequest = ['/song/url', '/song/url/v1', '/song/detail'].includes(
+    config.url
+  );
+  if (
+    (!process.env.IS_ELECTRON && !config.url.includes('/login')) ||
+    songRequest
+  ) {
     config.params.realIP = '211.161.244.70';
   }
 
@@ -59,7 +65,7 @@ service.interceptors.request.use(function (config) {
   const realIP = JSON.parse(localStorage.getItem('settings')).realIP;
   if (process.env.VUE_APP_REAL_IP) {
     config.params.realIP = process.env.VUE_APP_REAL_IP;
-  } else if (enableRealIP) {
+  } else if (enableRealIP && realIP) {
     config.params.realIP = realIP;
   }
 

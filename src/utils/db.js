@@ -53,16 +53,8 @@ async function initTracksCacheBytes() {
   if (!process.env.IS_ELECTRON) return;
   try {
     await waitForSettingsReady();
-    const all = await db.trackSources.toArray();
-    tracksCacheBytes = all.reduce(
-      (sum, t) => sum + (t?.source?.byteLength || 0),
-      0
-    );
-    console.debug(
-      '[debug][db.js] initTracksCacheBytes, total bytes:',
-      tracksCacheBytes
-    );
-    deleteExcessCache();
+    await countDBSize();
+    await deleteExcessCache();
   } catch (err) {
     console.debug('[debug][db.js] initTracksCacheBytes failed', err);
   }
@@ -197,6 +189,10 @@ export async function getCachedTrackSourceStates(ids, requestedLevel) {
           : 0;
     });
   return states;
+}
+
+export async function hasTrackSource(id) {
+  return (await db.trackSources.where('id').equals(Number(id)).count()) > 0;
 }
 
 export function getTrackSource(id) {
