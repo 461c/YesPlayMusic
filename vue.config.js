@@ -7,6 +7,16 @@ function resolve(dir) {
 module.exports = {
   // 生产环境打包不输出 map
   productionSourceMap: false,
+  configureWebpack(config) {
+    if (process.env.WEBVIEW2_BUILD === '1') {
+      config.plugins.push(
+        new webpack.DefinePlugin({
+          'process.platform': JSON.stringify('win32'),
+          'process.env.IS_ELECTRON': JSON.stringify(false),
+        })
+      );
+    }
+  },
   devServer: {
     disableHostCheck: true,
     port: process.env.DEV_SERVER_PORT || 8080,

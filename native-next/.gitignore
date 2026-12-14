@@ -20,3 +20,6 @@ imports.def
 /NOTICES.txt
 /payload.h
 /node-win-x64-*.tgz
+
+/webview2/stage/
+/webview2/build/

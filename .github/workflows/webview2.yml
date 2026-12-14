@@ -1,0 +1,116 @@
+name: WebView2 Win64
+
+on:
+  push:
+    branches: [next]
+    paths:
+      - '.github/workflows/webview2.yml'
+      - 'native-next/webview2/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'src/**'
+      - 'public/**'
+      - 'vue.config.js'
+      - 'ncmModDef.js'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: webview2-next-win64
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/next'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      VUE_APP_NETEASE_API_URL: /api
+      VUE_APP_ELECTRON_API_URL: /api
+      VUE_APP_ELECTRON_API_URL_DEV: http://127.0.0.1:10754
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 16
+          cache: yarn
+
+      - name: Install original Vue application dependencies
+        run: yarn install --frozen-lockfile --ignore-engines --non-interactive
+
+      - name: Build the original Vue renderer for WebView2
+        shell: pwsh
+        run: |
+          $env:WEBVIEW2_BUILD = '1'
+          yarn build
+          if ($LASTEXITCODE -ne 0) { throw 'Vue build failed' }
+          if (!(Test-Path 'dist/index.html')) { throw 'Vue renderer was not built' }
+
+      - name: Download the WebView2 SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.1150.38' -OutFile webview2-sdk.zip
+          Expand-Archive webview2-sdk.zip -DestinationPath webview2-sdk
+          if (!(Test-Path 'webview2-sdk/build/native/include/WebView2.h')) { throw 'WebView2 SDK headers missing' }
+
+      - name: Build the native WebView2 host
+        shell: pwsh
+        run: |
+          cmake -S native-next/webview2 -B build/webview2 -DMSWebView2_ROOT="$PWD/webview2-sdk" -DWEBVIEW_USE_BUILTIN_MSWEBVIEW2=ON
+          cmake --build build/webview2 --config Release
+          $hostExe = Get-ChildItem build/webview2 -Filter YesPlayMusic.exe -Recurse | Select-Object -First 1
+          if (!$hostExe) { throw 'WebView2 host executable missing' }
+
+      - name: Assemble the self-contained application installer
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD 'native-next/webview2/stage'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $hostExe = Get-ChildItem build/webview2 -Filter YesPlayMusic.exe -Recurse | Select-Object -First 1
+          Copy-Item $hostExe.FullName (Join-Path $stage 'YesPlayMusic.exe')
+          Copy-Item 'webview2-sdk/runtimes/win-x64/native/WebView2Loader.dll' $stage
+          New-Item -ItemType Directory -Force (Join-Path $stage 'renderer') | Out-Null
+          Copy-Item 'dist/*' (Join-Path $stage 'renderer') -Recurse -Force
+          Copy-Item 'native-next/webview2/webview-server.cjs' $stage
+          Copy-Item 'src/ncmModDef.js' $stage
+          New-Item -ItemType Directory -Force (Join-Path $stage 'electron') | Out-Null
+          Copy-Item 'src/electron/settingsBackup.js' (Join-Path $stage 'electron')
+          Copy-Item 'src/electron/settings-silence.json' (Join-Path $stage 'electron')
+          npm install --prefix $stage --omit=dev --ignore-scripts --no-audit --no-fund --save-exact @neteaseapireborn/api@4.29.7
+          if ($LASTEXITCODE -ne 0) { throw 'API dependency install failed' }
+          $tmp = Join-Path $PWD 'node-runtime'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          npm pack node-win-x64@22.24.0 --ignore-scripts --pack-destination $tmp
+          if ($LASTEXITCODE -ne 0) { throw 'Node runtime package download failed' }
+          tar -xf (Join-Path $tmp 'node-win-x64-22.24.0.tgz') -C $tmp
+          Copy-Item (Join-Path $tmp 'package/bin/node.exe') $stage
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile (Join-Path $stage 'MicrosoftEdgeWebview2Setup.exe')
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          $makensis = @('C:/Program Files (x86)/NSIS/makensis.exe', 'C:/Program Files/NSIS/makensis.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!(Test-Path $makensis)) { throw 'NSIS compiler missing' }
+          & $makensis 'native-next/webview2/installer.nsi'
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path 'YesPlayMusic-Setup-x64.exe')) { throw 'Installer build failed' }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YesPlayMusic-WebView2-Win64
+          path: YesPlayMusic-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish to Win64-Next
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch Win64-Next "https://x-access-token:$env:GITHUB_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" win64-next
+          node native-next/webview2/publish.cjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WEBVIEW2_ARTIFACT_DIR: win64-next
+          WEBVIEW2_SOURCE_SHA: ${{ github.sha }}
+          WEBVIEW2_SOURCE_BRANCH: next
