@@ -248,6 +248,9 @@ static void settingsPage(void){
  int x=(width-760)/2;
  text(x,92,600,49,L"设置",5,ink,0);
  Str titles[]={L"外观",L"在线音乐源",L"导入音乐",L"进程内存",L"后台播放",L"整理曲库"};
+#ifdef WITH_RUNTIME
+ if(managed)put(label,apiStatus());else
+#endif
  wsprintfW(label,L"127.0.0.1:%d  ·  %s",apiPort,*apiIP?L"使用配置的 realIP":L"独立的本地兼容服务");
  Str subtitles[]={L"切换浅色与深色主题",st.local?label:L"直接访问网易云公开接口，不读取登录信息",
  L"选择音频文件，或将文件夹拖入窗口",L"查看本进程的工作集和专用提交量",L"隐藏窗口后使用托盘图标控制播放",L"仅移除已丢失的本地路径，不删除文件"};

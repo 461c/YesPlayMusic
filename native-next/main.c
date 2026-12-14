@@ -110,7 +110,17 @@ static void memory(void){
  struct { U cb,faults; Q peak,working,peakPaged,paged,peakNon,non,page,peakPage,privateBytes; } m={0};
  m.cb=sizeof m;
  if(K32GetProcessMemoryInfo(GetCurrentProcess(),&m,m.cb)){
-  wsprintfW(label,L"当前工作集   %d MiB\n峰值工作集   %d MiB\n专用提交量   %d MiB\n\n曲库   %d 首     队列   %d 首\n仅统计当前原生播放器进程。",(int)(m.working>>20),(int)(m.peak>>20),(int)(m.privateBytes>>20),st.count,st.qlen);
+  wsprintfW(label,L"当前工作集   %d MiB\n峰值工作集   %d MiB\n专用提交量   %d MiB\n\n曲库   %d 首     队列   %d 首\n以上为原生播放器进程。",(int)(m.working>>20),(int)(m.peak>>20),(int)(m.privateBytes>>20),st.count,st.qlen);
+#ifdef WITH_RUNTIME
+  if(managed){
+   W extra[120];int app=(int)(m.working>>20);
+   if(livePort()&&K32GetProcessMemoryInfo(apiChild,&m,m.cb)){
+    int child=(int)(m.working>>20);
+    wsprintfW(extra,L"\n内置 API 工作集   %d MiB     两进程相加   %d MiB",child,app+child);
+    cat(label,extra);
+   }else{cat(label,L"\n");cat(label,apiStatus());}
+  }
+#endif
   MessageBoxW(window,label,L"YesPlayMusic Next  ·  内存快照",64);
  }
 }
@@ -177,6 +187,9 @@ static void action(int id){
   break;
  case A_THEME:st.dark=!st.dark;theme();dirty=1;InvalidateRect(windowEdit,0,1);break;
  case A_API:logoutUser(0);releaseJob(pending[0]);pending[0]=0;st.local=!st.local;dirty=1;searchRev++;searching=0;
+#ifdef WITH_RUNTIME
+  if(managed&&st.local){toast(apiStatus());break;}
+#endif
   toast(st.local?L"已切换至本地 API，请确保服务已启动":L"已切换至网易云公开接口");break;
  case A_DIAG:memory();break;
  case A_TRAY:hide();break;
@@ -192,6 +205,11 @@ static void action(int id){
 }
 static void tick(void){
  static int ticks;
+#ifdef WITH_RUNTIME
+ static int previous=-2;
+ int currentPort=apiStarting()?-1:livePort();
+ if(managed&&currentPort!=previous){previous=currentPort;refresh();}
+#endif
  if(sleepMinutes&&(int)(GetTickCount()-sleepUntil)>=0){
   sleepMinutes=0;if(player)(*player)->pause(player);
   if(resolving){playRev++;resolving=0;}
@@ -349,7 +367,7 @@ static void initUI(void){
  width=min(1120,sw*96/dpi-32);height=min(776,sh*96/dpi-106);
  Rect r={0,0,px(width),px(height)};AdjustWindowRect(&r,style,0);
  int w=r.r-r.x,h=r.b-r.y;
- window=CreateWindowExW(0,cls.name,L"YesPlayMusic Next  ·  0.3",style,(sw-w)/2,(sh-h)/2,w,h,0,0,instance,0);
+ window=CreateWindowExW(0,cls.name,L"YesPlayMusic Next  ·  0.4",style,(sw-w)/2,(sh-h)/2,w,h,0,0,instance,0);
  if(!window)error(L"无法打开播放器窗口。");
  theme();layout();
  windowEdit=CreateWindowExW(0,L"EDIT",L"",0x50010080,0,0,1,1,window,(H)10,instance,0);
@@ -382,7 +400,11 @@ void start(void){
  if(libMF)createPlayer=(CreatePlayer)GetProcAddress(libMF,"MFPCreateMediaPlayer");
  if(!createPlayer)error(L"请先安装 Windows 媒体功能包（Media Feature Pack）。");
  GdiInit gd={1,0,0,1};GdiplusStartup(&gdip,&gd,0);
- loadState();loadWatches();landscape(hero,1152,256,0);for(int i=0;i<5;i++)landscape(sleeve[i],240,240,i+1);
+ loadState();
+#ifdef WITH_RUNTIME
+ startAPI();
+#endif
+ loadWatches();landscape(hero,1152,256,0);for(int i=0;i<5;i++)landscape(sleeve[i],240,240,i+1);
  initUI();commandLine();Msg m;
  while(GetMessageW(&m,0,0,0)>0){
   if(m.hwnd==windowEdit&&m.msg==0x100){

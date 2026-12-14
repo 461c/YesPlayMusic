@@ -42,6 +42,12 @@ static void authRequest(int kind){
 }
 static void startLogin(int restore){
  if(offline){toast(L"请先关闭离线模式");return;}
+#ifdef WITH_RUNTIME
+ if(managed){
+  if(!livePort()){toast(apiStatus());return;}
+  put(label,L"使用播放器内置的本机 API 连接网易云音乐？");
+ }else
+#endif
  wsprintfW(label,L"登录将通过 127.0.0.1:%d 的本地 API 处理。请确认此端口运行的是你信任的服务。继续吗？",apiPort);
  if(MessageBoxW(window,label,L"连接本地音乐服务",0x24)!=6)return;
  logoutUser(0);st.local=1;dirty=1;pollCount=0;

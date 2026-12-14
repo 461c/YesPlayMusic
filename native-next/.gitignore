@@ -13,5 +13,10 @@ imports.def
 /got
 /network-test
 /node_modules/
-/package-lock.json
 /YesPlayMusic-Next-Win64.zip
+
+/api.cjs
+/api.gz
+/NOTICES.txt
+/payload.h
+/node-win-x64-*.tgz

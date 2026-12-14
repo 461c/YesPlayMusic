@@ -1,17 +1,17 @@
 """Cross build for Linux x86-64: GCC 14, LLVM 19 and GNU binutils with PE support."""
-import pathlib,subprocess as sp
+import os, pathlib,subprocess as sp
 def run(*args):sp.run(args,check=True)
-run('gcc',*pathlib.Path('flags').read_text().split(),'main.c')
+run('gcc',*(['-DWITH_RUNTIME'] if os.getenv('WITH_RUNTIME')=='1' else []),*pathlib.Path('flags').read_text().split(),'main.c')
 run('python3','asm.py')
 libs=[]
 for dll,funcs in {
- 'advapi32':'CredWriteW CredReadW CredFree CredDeleteW',
+ 'advapi32':'CryptAcquireContextW CryptReleaseContext CryptGenRandom CryptCreateHash CryptHashData CryptGetHashParam CryptDestroyHash CredWriteW CredReadW CredFree CredDeleteW',
  'crypt32':'CryptStringToBinaryW',
- 'winhttp':'WinHttpOpen WinHttpConnect WinHttpOpenRequest WinHttpSetTimeouts WinHttpSendRequest WinHttpReceiveResponse WinHttpReadData WinHttpCloseHandle WinHttpQueryHeaders WinHttpSetOption',
+ 'winhttp':'WinHttpAddRequestHeaders WinHttpOpen WinHttpConnect WinHttpOpenRequest WinHttpSetTimeouts WinHttpSendRequest WinHttpReceiveResponse WinHttpReadData WinHttpCloseHandle WinHttpQueryHeaders WinHttpSetOption',
  'dwmapi':'DwmSetWindowAttribute',
  'shlwapi':'SHCreateMemStream',
  'gdiplus':'GdipSetSmoothingMode GdipCreatePen1 GdipDeletePen GdipSetPenStartCap GdipSetPenEndCap GdipDrawLineI GdipDrawEllipseI GdiplusStartup GdiplusShutdown GdipLoadImageFromStream GdipDisposeImage GdipGetImageWidth GdipGetImageHeight GdipCreateFromHDC GdipDeleteGraphics GdipDrawImageRectI GdipSetInterpolationMode',
- 'kernel32':'GetCommandLineW LocalFree CreateMutexW DeleteFileW WritePrivateProfileStringW GetPrivateProfileStringW GetLastError CreateFileW CloseHandle ReadFile WriteFile GetFileAttributesW CreateDirectoryW MoveFileExW GetTickCount FindFirstFileW FindNextFileW FindClose CreateThread GetProcessHeap HeapAlloc HeapFree MultiByteToWideChar WideCharToMultiByte CompareStringOrdinal FindStringOrdinal GetCurrentProcess K32GetProcessMemoryInfo GetModuleHandleW ExitProcess LoadLibraryExW GetProcAddress lstrlenW lstrcpynW',
+ 'kernel32':'CreateJobObjectW SetInformationJobObject AssignProcessToJobObject ResumeThread TerminateProcess CreateProcessW WaitForSingleObject GetExitCodeProcess Sleep GetModuleFileNameW GetSystemDirectoryW SetFilePointerEx SetEnvironmentVariableW GetCommandLineW LocalFree CreateMutexW DeleteFileW WritePrivateProfileStringW GetPrivateProfileStringW GetLastError CreateFileW CloseHandle ReadFile WriteFile GetFileAttributesW CreateDirectoryW MoveFileExW GetTickCount FindFirstFileW FindNextFileW FindClose CreateThread GetProcessHeap HeapAlloc HeapFree MultiByteToWideChar WideCharToMultiByte CompareStringOrdinal FindStringOrdinal GetCurrentProcess K32GetProcessMemoryInfo GetModuleHandleW ExitProcess LoadLibraryExW GetProcAddress lstrlenW lstrcpynW',
  'ole32':'CoTaskMemFree CoInitializeEx CoUninitialize',
  'comdlg32':'GetSaveFileNameW GetOpenFileNameW',
  'shell32':'CommandLineToArgvW ShellExecuteW SHGetFolderPathW SHBrowseForFolderW SHGetPathFromIDListW Shell_NotifyIconW DragAcceptFiles DragQueryFileW DragFinish',

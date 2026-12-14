@@ -2,7 +2,7 @@
 // scoped to this app, the Windows user and the chosen loopback endpoint.
 #define SESSION_LEN 1200
 static W session[SESSION_LEN],userId[24],nick[100],qrKey[192],authStatus[160];
-static W prefsFile[420],cacheDir[420],baseDir[400];
+static W cacheDir[420];
 static int quality=2,offline,translate=1,lyricSize=1,autoTray,hotkeys,cacheMB=2048;
 static int autoCache,sleepMinutes,scrobbleEnabled;
 static U sleepUntil,authRev,qrNext;
@@ -27,7 +27,11 @@ static void loadPrefs(Str dir){
  scrobbleEnabled=pref(L"scrobble",0,1);
 }
 static void wipe(H p,Q n){volatile Byte *v=p;while(n--)*v++=0;}
-static void credTarget(W *target){wsprintfW(target,L"YesPlayMusicNext/Loopback/%d",apiPort);}
+static void credTarget(W *target){
+#ifdef WITH_RUNTIME
+ if(managed){str(target,L"YesPlayMusicNext/Embedded",32);return;}
+#endif
+ wsprintfW(target,L"YesPlayMusicNext/Loopback/%d",apiPort);}
 static int saveLogin(void){
  W target[80];credTarget(target);
  Credential c={0};c.type=1;c.target=target;c.user=L"YesPlayMusic Next";

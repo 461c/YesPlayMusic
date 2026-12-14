@@ -114,7 +114,16 @@ static int encodeQuery(Str q,W *out,int cap){
  }
  *out=0;return 1;
 }
+static W prefsFile[420],baseDir[400];
+#include "runtime.h"
 static U request(Str host,int port,Str path,Byte *bytes,U cap,Str cookie,int post){
+#ifdef WITH_RUNTIME
+ if(managed&&port!=443){
+  if(!eq(host,L"127.0.0.1"))return 0;
+  if(apiStarting())WaitForSingleObject(starter,12000);
+  port=livePort();if(!port)return 0;
+ }
+#endif
  H session=WinHttpOpen(L"YesPlayMusicNext/0.2",port==443?0:1,0,0,0);
  if(!session)return 0;
  WinHttpSetTimeouts(session,3500,4500,5000,7000);
@@ -124,7 +133,11 @@ static U request(Str host,int port,Str path,Byte *bytes,U cap,Str cookie,int pos
  if(req){
   U disabled=1|2|4; // No redirects, cookies or integrated authentication.
   if(port==443 || !eq(host,L"127.0.0.1") || !cookie || !*cookie)cookie=0;
-  if(WinHttpSetOption(req,63,&disabled,4)&&WinHttpSendRequest(req,cookie,len(cookie),0,0,0,0)&&WinHttpReceiveResponse(req,0)&&
+  if(
+#ifdef WITH_RUNTIME
+     (!managed||port==443||(livePort()==port&&WinHttpAddRequestHeaders(req,apiHeader,len(apiHeader),0x20000000)))&&
+#endif
+     WinHttpSetOption(req,63,&disabled,4)&&WinHttpSendRequest(req,cookie,len(cookie),0,0,0,0)&&WinHttpReceiveResponse(req,0)&&
      WinHttpQueryHeaders(req,0x20000013,0,&status,&size,0)&&status==200){
    while(total<cap){
     U n=0;if(!WinHttpReadData(req,bytes+total,cap-total,&n)){total=0;break;}

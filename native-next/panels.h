@@ -36,6 +36,10 @@ static void accountPage(void){
    wsprintfW(label,L"用户 ID  %s",userId);text(x+12,330,292,28,label,1,mutedText,1);
    button(AC_LOGOUT,x+80,158+h-66,156,40,L"退出并忘记登录",0);
   }else{
+#ifdef WITH_RUNTIME
+   if(managed)put(label,livePort()?L"内置 API · 已连接":apiStarting()?L"正在启动…":L"内置 API 不可用");
+   else
+#endif
    wsprintfW(label,L"本地服务  127.0.0.1:%d",apiPort);
    text(x+10,332,296,28,label,1,mutedText,1);
    button(AC_LOGIN,x+23,158+h-69,128,41,L"扫码登录",1);
@@ -48,7 +52,11 @@ static void accountPage(void){
  text(r,158,475,35,L"账号曲库",4,ink,0);
  int step=(h-115)/4;
  for(int i=0;i<12;i++)button(actions[i],r+(i%3)*162,209+(i/3)*step,150,step-10,names[i],0);
- text(r,158+h-61,478,27,*authStatus?authStatus:L"登录前请先启动配套的本地 API 服务。",1,accent,0);
+ text(r,158+h-61,478,27,*authStatus?authStatus:
+#ifdef WITH_RUNTIME
+ managed?apiStatus():
+#endif
+ L"登录前请先启动配套的本地 API 服务。",1,accent,0);
  text(r,158+h-31,480,27,L"本机喜欢与云端分开管理，右键歌曲可操作云端。",1,mutedText,0);
 }
 static void extraSettings(int x,int step){

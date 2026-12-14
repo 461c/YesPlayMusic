@@ -1,16 +1,18 @@
-# YesPlayMusic Next 0.3 · Windows x64 预览版
+# YesPlayMusic Next 0.4 · Windows x64 预览版
 
-[带可选 API 启动器的 ZIP](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-Win64.zip) · [独立 EXE](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-x64.exe) · [校验信息和预览](https://github.com/461c/YesPlayMusic/tree/Win64-Next) · [回退至 0.2](https://github.com/461c/YesPlayMusic/raw/83575be32ca6c14efcd1ac8dd12cc8682df8134e/YesPlayMusic-Next-x64.exe)
+[下载 Windows 分支 ZIP](https://github.com/461c/YesPlayMusic/archive/refs/heads/Win64-Next.zip) · [SHA-256](https://github.com/461c/YesPlayMusic/blob/Win64-Next/SHA256SUMS.txt)
 
 ## 第一次启动
 
-Windows 10/11 x64 需要系统媒体组件。先退出旧播放器，包括系统托盘中的实例。解压后运行 YesPlayMusic-Next-x64.exe。程序继续读取 0.2 的曲库与播放进度，请在播放器关闭时备份 %LOCALAPPDATA%\YesPlayMusicNext。不会自动读取 Electron 版账号和 IndexedDB。
+如从 GitHub 下载，请完整解压 ZIP，双击 Assemble.cmd 一次，将 parts 下的分卷合并为 YesPlayMusic-Next-x64.exe 并验证 SHA-256。之后只需保留 EXE。已有完整 EXE 可直接运行。
 
-本地播放、公开搜索和榜单只需 EXE。需要扫码、账号曲库、下载接口或授权音质时使用以下方式之一。
+退出旧播放器（包括托盘实例），双击 EXE。需要带系统 tar.exe 和媒体组件的 Windows 10/11 x64。无需安装 Node.js 或运行 Start-API.cmd。
 
-1. 已有兼容 API 时，确认它只监听受信任的本机地址，默认端口为 10754。无需再运行第二个服务。
-2. 没有服务时，安装 [Node.js LTS](https://nodejs.org/)，将 ZIP 完整解压至可写目录，双击 Start-API.cmd。首次会通过 npm 安装原项目使用的 @neteaseapireborn/api 4.29.7 及其依赖。启动成功后保留控制台窗口。ZIP 未内置 Node.js 和 npm 依赖。
-3. 在播放器点击“登录”，确认本地端口后用网易云手机应用扫描二维码并在手机上确认。也可在“设置 → 常规”切换音乐源。只连接你信任的本地 API。退出 API 控制台后如需免登录搜索，请切回公开接口。
+首次启动会在后台解压 Node.js 22.24.0、44 个 API 接口及许可文件到 %LOCALAPPDATA%\YesPlayMusicNext\runtime-版本摘要，约需 130 MB 可用空间。之后启动校验并复用文件。退出后可删除 runtime- 开头的目录，下次运行会自动重新解压。
+
+内置服务使用随机本机端口和每次启动独立的访问令牌。最小化至托盘时继续运行，完全退出后 Windows 作业对象会关闭子进程。不会随系统开机运行。公开接口仍可直接播放，若服务不可用可从设置切换到公开接口。
+
+在账号页等待“内置 API 已连接”，点击扫码登录并在手机上确认。内置服务和外部端口分别保存登录凭据，首次切换需重新扫码。
 
 登录成功后可选择将会话保存到当前 Windows 用户的凭据管理器中。再次启动需手动点击“恢复登录”。“退出并忘记登录”移除本机登录记录，不撤销其他设备的授权。二维码、登录会话和在线服务依赖上游接口。请勿在他人电脑上保存登录。不同账号共用本机曲库、最近播放和离线目录，退出账号不会清空这些本地数据。
 
@@ -41,23 +43,33 @@ Windows 10/11 x64 需要系统媒体组件。先退出旧播放器，包括系�
 | Ctrl+M / Ctrl+Shift+M | 托盘 / 内存快照 |
 | Ctrl+Alt+空格或左右键 | 可选的全局播放、切歌快捷键 |
 
-编辑搜索框时先按 Esc。内存快照仅统计原生进程，可选 Node.js 服务另计。
+编辑搜索框时先按 Esc。内存快照分别显示播放器和内置服务的工作集。简单相加可能重复计算共享页。
 
 ## 可选接口配置
 
-在 %LOCALAPPDATA%\YesPlayMusicNext\settings.ini 的 api 节配置已有本地服务。重启生效。realIP 留空时不指定，仅发送给回环 API。配套脚本固定监听 127.0.0.1:10754。
+若要关闭内置服务，在 %LOCALAPPDATA%\YesPlayMusicNext\settings.ini 添加以下配置并重启。只使用可信的本机服务。删除 external 行可恢复自动启动。realIP 可选，两种模式都支持。
 
 ```ini
 [api]
+external=1
 port=10754
 realIP=
 ```
 
 ## 开发与验证
 
-源码在 native-next 目录，沿用 0.2 的 Win32、GDI、Media Foundation 和 WinHTTP。Linux x64 交叉构建使用 GCC 14、libLLVM 19、GNU binutils 2.44（i386pep）、Python 3 和 Node.js。进入 native-next 运行 sh check.sh，随后运行 python3 package.py 生成 ZIP。根目录旧 Electron 应用不参与构建。
+next 分支的 native-next 目录使用 GCC 14、LLVM 19、GNU binutils 2.44（i386pep）、Python 3 和 Node.js。在 Linux x64 下运行以下命令。单独运行 sh check.sh 会生成不带服务的开发版，覆盖同名 EXE。
 
-原生及网络测试使用模拟数据，不访问真实账号或发起真实歌单操作。包括播放状态、媒体标签、LRC、搜索、歌单、账号、会话隔离、离线文件完整性、曲库恢复及 PE 符号检查。本版未签名，尚未在 Windows 实机验证新版功能、线上服务和内存占用。0.2 的测试结果不能替代 0.3 实测。
+```sh
+npm ci --ignore-scripts
+npm install --no-save --ignore-scripts esbuild@0.25.12
+npm pack node-win-x64@22.24.0 --ignore-scripts
+node bundle.cjs
+node embedded-test.cjs
+python3 pack-api.py node-win-x64-22.24.0.tgz
+```
+
+打包后勿再次修改 EXE 尾部。已覆盖原生单元测试、模拟账号请求、PE 导入检查及实际本机 API 的二维码生成和访问限制。此预览版未签名，Windows 实机启动、线上账号与内存占用仍需验证。
 
 ## 当前边界
 
