@@ -106,7 +106,7 @@ static bool startService(const fs::path &folder, const fs::path &ready,
 }
 
 static bool waitReady(const fs::path &ready, HANDLE process) {
-  for (int i = 0; i < 300; ++i) {
+  for (int i = 0; i < 600; ++i) {
     if (WaitForSingleObject(process, 0) != WAIT_TIMEOUT) return false;
     std::error_code ec;
     if (fs::exists(ready, ec)) {
@@ -163,7 +163,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (process) { TerminateProcess(process, 1); CloseHandle(process); }
     if (job) CloseHandle(job);
     MessageBoxW(nullptr,
-      L"内置 API 未能启动。请重启播放器，或检查安装目录是否完整。",
+      (!started ? L"无法创建内置 Node 进程，请检查安装目录内的 node.exe 和 webview-server.cjs。" :
+       (L"内置 API 启动失败。启动日志位于\n" + (data / L"api-startup.log").wstring()).c_str()),
       L"YesPlayMusic", MB_ICONERROR);
     WSACleanup();
     return 1;
