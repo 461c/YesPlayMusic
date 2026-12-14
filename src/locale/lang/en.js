@@ -378,7 +378,6 @@ export default {
     playback: 'Playback',
     playbackCaption: 'Quality and controls',
     cacheCaption: 'Songs and artwork',
-    useSongUrlV1Api: 'Use the new song URL API',
     appearanceSection: 'Appearance',
     appearanceCaption: 'Theme and interface',
     other: 'Other',

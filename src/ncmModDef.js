@@ -1,10 +1,5 @@
 module.exports = [
   {
-    identifier: 'song_url_v1',
-    route: '/song/url/v1',
-    module: require('@neteaseapireborn/api/module/song_url_v1'),
-  },
-  {
     identifier: 'ypm_settings_sync',
     route: '/ypm/settings/sync',
     module: require('./electron/settingsBackup'),

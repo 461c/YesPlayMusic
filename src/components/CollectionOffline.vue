@@ -274,9 +274,19 @@ export default {
     window.removeEventListener('offline', this.network);
   },
   methods: {
+    cooldownScope() {
+      if (
+        process.env.IS_ELECTRON &&
+        localStorage.getItem('cache-mode') === 'separate'
+      ) {
+        const uid = localStorage.getItem('cache-verified-id');
+        return uid ? 'download:' + uid : null;
+      }
+      return libraryScope(this.$store.state.data);
+    },
     refreshCooldown() {
       clearTimeout(this.cooldownTimer);
-      const scope = libraryScope(this.$store.state.data);
+      const scope = this.cooldownScope();
       const ms = scope
         ? Number(localStorage.getItem('library-cache-cooldown:' + scope)) -
           Date.now()
@@ -286,7 +296,7 @@ export default {
         this.cooldownTimer = setTimeout(() => this.refreshCooldown(), ms + 50);
     },
     releaseCooldown() {
-      const scope = libraryScope(this.$store.state.data);
+      const scope = this.cooldownScope();
       if (scope && !this.busy)
         localStorage.removeItem('library-cache-cooldown:' + scope);
       this.refreshCooldown();

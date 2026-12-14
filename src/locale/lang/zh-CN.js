@@ -358,7 +358,6 @@ export default {
     playback: '播放',
     playbackCaption: '音质与控制',
     cacheCaption: '歌曲与图片',
-    useSongUrlV1Api: '使用新版歌曲接口',
     appearanceSection: '外观',
     appearanceCaption: '主题与界面',
     other: '其他',

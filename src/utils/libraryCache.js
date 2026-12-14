@@ -821,47 +821,26 @@ class LibraryCacheManager {
     try {
       const settings = this.store.state.settings;
       const quality = settings.musicQuality ?? '320000';
-      const fetchSource = legacy =>
-        this.cacheRequest({
-          url: legacy ? '/song/url' : '/song/url/v1',
-          params: {
-            id: String(track.id),
-            ...(legacy
-              ? { br: quality === 'flac' ? '350000' : quality }
-              : { level: musicQualityLevel(quality) }),
-          },
-          signal: this.controller.signal,
-          skipAuthRedirect: true,
-        });
-      const legacy = settings.useSongUrlV1Api === false;
-      try {
-        response = await fetchSource(legacy);
-      } catch (error) {
-        if (
-          legacy ||
-          riskResponse(error) ||
-          riskResponse(error?.response?.data) ||
-          /下载账号|cache-account/.test(error.message)
-        )
-          throw error;
-      }
-      if (
-        !legacy &&
-        !riskResponse(response) &&
-        (!response?.data?.[0]?.url || response.data[0].freeTrialInfo)
-      ) {
-        await this.waitIfPaused();
-        await this.governor.before(() => this.current());
-        this.guard();
-        response = await fetchSource(true);
-      }
+      response = await this.cacheRequest({
+        url: '/song/url',
+        params: {
+          id: String(track.id),
+          br: quality === 'flac' ? '350000' : quality,
+        },
+        signal: this.controller.signal,
+        skipAuthRedirect: true,
+      });
     } finally {
       this.networkPending = false;
     }
     await this.waitIfPaused();
     this.guard();
     if (riskResponse(response))
-      this.governor.trip('音乐接口限制请求，已停止并进入冷却');
+      this.governor.trip(
+        '音乐接口限制请求（' +
+          String(response?.code || '未知状态') +
+          '），已停止并进入冷却'
+      );
     if (response?.code !== 200)
       throw new Error(response?.message || '音乐接口请求失败');
     const source = response?.data?.[0];
@@ -1241,30 +1220,35 @@ class LibraryCacheManager {
     this.errors = 0;
     this.quality = this.store.state.settings.musicQuality;
     this.controller = new AbortController();
-    this.governor = new CacheGovernor(this.scope, localStorage, ms =>
-      this.waitForRequestSlot(ms)
-    );
-    this.governor.continuous =
-      typeof process !== 'undefined' &&
-      process.env.IS_ELECTRON &&
-      localStorage.getItem('cache-continuous') === '1';
-    this.governor.onWait = () => {
-      this.stage = '等待接口请求间隔';
-    };
     try {
       this.separate =
         typeof process !== 'undefined' &&
         process.env.IS_ELECTRON &&
         localStorage.getItem('cache-mode') === 'separate';
       this.snapshots.clear();
-      if (this.separate)
-        await window
+      let budgetScope = this.scope;
+      if (this.separate) {
+        const profile = await window
           .require('electron')
           .ipcRenderer.invoke(
             'cache-account',
             'profile',
             this.store.state.data.user?.userId
           );
+        if (!profile?.id) throw new Error('下载账号未验证');
+        budgetScope = 'download:' + profile.id;
+        localStorage.setItem('cache-verified-id', String(profile.id));
+      }
+      this.governor = new CacheGovernor(budgetScope, localStorage, ms =>
+        this.waitForRequestSlot(ms)
+      );
+      this.governor.continuous =
+        typeof process !== 'undefined' &&
+        process.env.IS_ELECTRON &&
+        localStorage.getItem('cache-continuous') === '1';
+      this.governor.onWait = () => {
+        this.stage = '等待接口请求间隔';
+      };
       for (const target of list) {
         await this.waitIfPaused();
         this.guard();
@@ -1282,7 +1266,10 @@ class LibraryCacheManager {
           else await this.update(target);
           this.errors = 0;
         } catch (error) {
-          if (!this.current() || /下载账号|cache-account/.test(error.message))
+          if (
+            !this.current() ||
+            /冷却|下载账号|cache-account/.test(error.message)
+          )
             throw error;
           if (
             riskResponse(error?.response?.data || error) ||

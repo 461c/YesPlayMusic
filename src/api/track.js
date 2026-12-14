@@ -5,8 +5,6 @@ import { observeTrackArtwork } from '@/utils/libraryArtwork';
 import store from '@/store';
 import request from '@/utils/request';
 import { mapTrackPlayableStatus } from '@/utils/common';
-import { isAndroid } from '@/utils/androidAudio';
-import { musicQualityLevel } from '@/utils/musicQuality';
 import {
   cacheTrackDetail,
   getTrackDetailFromCache,
@@ -23,39 +21,11 @@ import {
  */
 export function getMP3(id) {
   const quality = store.state.settings?.musicQuality ?? '320000';
-  const getBr = () => {
-    // 当返回的 quality >= 400000时，就会优先返回 hi-res
-    return quality === 'flac' ? '350000' : quality;
-  };
-  const getLegacyUrl = () =>
-    request({
-      url: '/song/url',
-      method: 'get',
-      params: { id, br: getBr() },
-    });
-  const getV1Url = () =>
-    request({
-      url: '/song/url/v1',
-      method: 'get',
-      params: {
-        id,
-        level: musicQualityLevel(quality),
-      },
-    });
-
-  if (isAndroid) return getLegacyUrl();
-  // Desktop and web prefer v1, with the legacy route as a fallback.
-  if (store.state.settings?.useSongUrlV1Api === false) return getLegacyUrl();
-
-  return getV1Url()
-    .then(result => {
-      if (result?.data?.[0]?.url) return result;
-      throw new Error('新版歌曲链接接口未返回可播放地址');
-    })
-    .catch(error => {
-      console.warn('新版歌曲链接接口失败，回退到旧接口：', error);
-      return getLegacyUrl();
-    });
+  return request({
+    url: '/song/url',
+    method: 'get',
+    params: { id, br: quality === 'flac' ? '350000' : quality },
+  });
 }
 
 /**

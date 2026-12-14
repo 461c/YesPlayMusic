@@ -30,13 +30,7 @@ function header(values) {
 async function clearSession(cookies) {
   for (const name of cookieNames) await cookies.remove(origin, name);
 }
-const routes = [
-  '/album',
-  '/playlist/detail',
-  '/song/detail',
-  '/song/url/v1',
-  '/song/url',
-];
+const routes = ['/album', '/playlist/detail', '/song/detail', '/song/url'];
 async function call(route, params, token) {
   const query = new URLSearchParams();
   for (const key of Object.keys(params))
@@ -149,8 +143,8 @@ export default function register(win) {
         verified === String(primary)
       )
         throw new Error('下载账号需要重新验证');
-      const { id, ids, n, s, level, br, realIP } = params;
-      return call(action, { id, ids, n, s, level, br, realIP }, token);
+      const { id, ids, n, s, br, realIP } = params;
+      return call(action, { id, ids, n, s, br, realIP }, token);
     }
   );
 }

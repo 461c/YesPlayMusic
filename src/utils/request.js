@@ -48,9 +48,7 @@ service.interceptors.request.use(function (config) {
     window.YesPlayMusicAndroid.setCookie(cookie);
   }
 
-  const songRequest = ['/song/url', '/song/url/v1', '/song/detail'].includes(
-    config.url
-  );
+  const songRequest = ['/song/url', '/song/detail'].includes(config.url);
   if (
     (!process.env.IS_ELECTRON && !config.url.includes('/login')) ||
     songRequest
