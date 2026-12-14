@@ -1,13 +1,76 @@
-# YesPlayMusic Next 0.3 · Windows x64
+# YesPlayMusic Next 0.4 · Windows x64 预览版
 
-[下载带可选 API 启动器的 ZIP](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-Win64.zip) · [独立 EXE](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-x64.exe) · [代码、使用指南和限制](https://github.com/461c/YesPlayMusic/tree/418629edf2eafef77026ec7bdc7bcb80c6021f63) · [0.2 回退](https://github.com/461c/YesPlayMusic/raw/83575be32ca6c14efcd1ac8dd12cc8682df8134e/YesPlayMusic-Next-x64.exe)
+[下载 Windows 分支 ZIP](https://github.com/461c/YesPlayMusic/archive/refs/heads/Win64-Next.zip) · [SHA-256](https://github.com/461c/YesPlayMusic/blob/Win64-Next/SHA256SUMS.txt)
 
-请退出旧播放器并备份 %LOCALAPPDATA%\YesPlayMusicNext。独立 EXE 可用于本地播放、公开搜索和榜单。账号、离线下载等功能需要可信的本地 API。解压 ZIP、安装 Node.js LTS 后运行 Start-API.cmd，首次安装依赖需要联网。服务启动后运行 EXE，点击“登录”即可进入扫码流程。已有本地兼容服务则无需再启动第二个。
+## 第一次启动
 
-此为未签名预览版。使用 PowerShell 的 Get-FileHash 与 SHA256SUMS.txt 核对。已验证交叉构建、压缩包和模拟接口，尚未实测新版的 Windows 音视频输出、真实在线服务和内存占用。独立 API 进程另占内存。
+如从 GitHub 下载，请完整解压 ZIP，双击 Assemble.cmd 一次，将 parts 下的分卷合并为 YesPlayMusic-Next-x64.exe 并验证 SHA-256。之后只需保留 EXE。已有完整 EXE 可直接运行。
 
-以下是原生界面代码的模拟渲染预览，Windows 控件与字体可能略有差异。
+退出旧播放器（包括托盘实例），双击 EXE。需要带系统 tar.exe 和媒体组件的 Windows 10/11 x64。无需安装 Node.js 或运行 Start-API.cmd。
 
-![首页](Home.jpg)
+首次启动会在后台解压 Node.js 22.24.0、44 个 API 接口及许可文件到 %LOCALAPPDATA%\YesPlayMusicNext\runtime-版本摘要，约需 130 MB 可用空间。之后启动校验并复用文件。退出后可删除 runtime- 开头的目录，下次运行会自动重新解压。
 
-![账号与音乐库](Account.jpg)
+内置服务使用随机本机端口和每次启动独立的访问令牌。最小化至托盘时继续运行，完全退出后 Windows 作业对象会关闭子进程。不会随系统开机运行。公开接口仍可直接播放，若服务不可用可从设置切换到公开接口。
+
+在账号页等待“内置 API 已连接”，点击扫码登录并在手机上确认。内置服务和外部端口分别保存登录凭据，首次切换需重新扫码。
+
+登录成功后可选择将会话保存到当前 Windows 用户的凭据管理器中。再次启动需手动点击“恢复登录”。“退出并忘记登录”移除本机登录记录，不撤销其他设备的授权。二维码、登录会话和在线服务依赖上游接口。请勿在他人电脑上保存登录。不同账号共用本机曲库、最近播放和离线目录，退出账号不会清空这些本地数据。
+
+## 音乐与账号
+
+- 顶部搜索框回车搜索歌曲。“发现”可选择歌手、专辑、用户、歌单或 MV，先输入关键词再选类型。也可粘贴含 id 的网易云链接，或输入“歌单:3778678”“用户:数字ID”“本地:关键词”。搜索每页 60 项，本地 API 歌单每页最多 300 首。
+- 歌手和专辑搜索打开对应的歌曲列表。“更多”提供专辑、相似歌手、MV、收藏等入口。MV 使用本地 API 获取播放地址，失效时转网易云页面。原生 MV 窗口支持空格、方向键和 Esc。
+- 账号页可访问我的歌单、每日推荐、私人 FM、云盘歌曲、听歌排行、收藏及签到。输入新歌单名称后在账号页点击“新建歌单”，创建私密歌单。歌单管理在“更多”和歌曲右键菜单中，操作前会提示确认。
+- 心形按钮始终修改本机喜欢。云端喜欢、加入歌单和移除歌曲在右键菜单中。听歌记录上报默认关闭。账号页的本机关注支持保存公开用户、备注和排序，打开用户歌单后通过“更多”添加。
+- 云端功能依赖账号、曲目权限、接口可用性及服务端返回。不会赋予会员权益或保证无损音质可用。云盘仅浏览与播放，不上传或删除云盘文件。
+
+## 本地与离线
+
+拖入文件或文件夹，或在音乐库导入。支持传入本地绝对路径启动。最多 5,000 首。播放时识别常见 MP3 标签、MP3/FLAC 内嵌封面及同目录 cover.jpg、folder.jpg、cover.png、front.jpg。曲库管理或播放队列管理可导入、导出 UTF-8 M3U8。列表中使用本地绝对路径和网易云歌曲 ID 链接，不写入临时播放 URL。
+
+切换到本地 API 后右键“离线保存”，或使用列表菜单批量保存。仅保存下载接口允许的曲目，试听、缺少有效大小、文件不完整或格式不支持时会失败。逐首分块写入，单首上限 512 MiB，默认目录限额 2 GiB，达到限额不会自动删除已保存歌曲。自动离线保存默认关闭。播放时优先读取离线文件，可用右键移除。已取得的歌词和译文会在播放离线曲目时尝试保留。开启离线模式会阻止新的服务请求，已开始的网络操作可能需要时间结束。
+
+使用同名 LRC 或在线歌词。点击底部封面或“词”进入同步歌词，点击歌词行跳转。设置支持音质选择、译文、字号、定时暂停、托盘、全局快捷键、离线模式和听歌记录。“发现”中还有置顶、浮动播放、桌面歌词及 Windows 应用音量设置。小窗可拖动，右键关闭，点击标志返回主窗口。
+
+| 快捷键 | 功能 |
+| --- | --- |
+| Ctrl+O / Ctrl+Shift+O | 文件 / 文件夹 |
+| Ctrl+F / Ctrl+I | 搜索 / 账号 |
+| 空格 / Page Up / Page Down | 播放暂停 / 上一首 / 下一首 |
+| 左右键 / 上下键 | 前后 5 秒 / 音量 |
+| Ctrl+D / Ctrl+L / Ctrl+T | 喜欢 / 歌词 / 主题 |
+| Ctrl+B / Ctrl+J | 浮动播放器 / 桌面歌词 |
+| Ctrl+M / Ctrl+Shift+M | 托盘 / 内存快照 |
+| Ctrl+Alt+空格或左右键 | 可选的全局播放、切歌快捷键 |
+
+编辑搜索框时先按 Esc。内存快照分别显示播放器和内置服务的工作集。简单相加可能重复计算共享页。
+
+## 可选接口配置
+
+若要关闭内置服务，在 %LOCALAPPDATA%\YesPlayMusicNext\settings.ini 添加以下配置并重启。只使用可信的本机服务。删除 external 行可恢复自动启动。realIP 可选，两种模式都支持。
+
+```ini
+[api]
+external=1
+port=10754
+realIP=
+```
+
+## 开发与验证
+
+next 分支的 native-next 目录使用 GCC 14、LLVM 19、GNU binutils 2.44（i386pep）、Python 3 和 Node.js。在 Linux x64 下运行以下命令。单独运行 sh check.sh 会生成不带服务的开发版，覆盖同名 EXE。
+
+```sh
+npm ci --ignore-scripts
+npm install --no-save --ignore-scripts esbuild@0.25.12
+npm pack node-win-x64@22.24.0 --ignore-scripts
+node bundle.cjs
+node embedded-test.cjs
+python3 pack-api.py node-win-x64-22.24.0.tgz
+```
+
+打包后勿再次修改 EXE 尾部。已覆盖原生单元测试、模拟账号请求、PE 导入检查及实际本机 API 的二维码生成和访问限制。此预览版未签名，Windows 实机启动、线上账号与内存占用仍需验证。
+
+## 当前边界
+
+这是原生分支的预览版。尚未迁移原版全部功能，包括手机及邮箱密码登录、历史 Electron 数据自动迁移、跨设备设置同步、第三方替代音源、Last.fm、Discord、完整社交动态、多语言与自定义 CSS。原生 UI 的布局与旧版有差异。

@@ -1,2 +1,1 @@
-e7eb605542882da34b8bd6181e10a35bfaba3147e30e19093d704da2467c0ed5  YesPlayMusic-Next-x64.exe
-003a6b1c0b76b8a400bd4ee2fb93b1ff4547631511b2d61db2d527ffc0c58c56  YesPlayMusic-Next-Win64.zip
+a52d1565854d1707def718f2a34e6b778b24edb9dfec0897c33b841a5750ec4d  YesPlayMusic-Next-x64.exe
