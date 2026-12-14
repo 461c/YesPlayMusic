@@ -7,6 +7,8 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 BrandingText "YesPlayMusic"
 
+!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\YesPlayMusicNext"
+InstallDirRegKey HKCU "${ARP}" "InstallLocation"
 Page directory
 Page instfiles
 UninstPage uninstConfirm
@@ -20,6 +22,10 @@ Section "Install"
   CreateDirectory "$SMPROGRAMS\YesPlayMusic"
   CreateShortcut "$SMPROGRAMS\YesPlayMusic\YesPlayMusic.lnk" "$INSTDIR\YesPlayMusic.exe"
   CreateShortcut "$SMPROGRAMS\YesPlayMusic\卸载 YesPlayMusic.lnk" "$INSTDIR\Uninstall.exe"
+  WriteRegStr HKCU "${ARP}" "DisplayName" "YesPlayMusic Next"
+  WriteRegStr HKCU "${ARP}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  IfSilent done
   ExecWait '"$INSTDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install'
   Exec '"$INSTDIR\YesPlayMusic.exe"'
 SectionEnd
@@ -29,5 +35,9 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\YesPlayMusic\YesPlayMusic.lnk"
   Delete "$SMPROGRAMS\YesPlayMusic\卸载 YesPlayMusic.lnk"
   RMDir "$SMPROGRAMS\YesPlayMusic"
-  RMDir /r "$INSTDIR"
+  DeleteRegKey HKCU "${ARP}"
+  !include "remove-files.nsh"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+done:
 SectionEnd
