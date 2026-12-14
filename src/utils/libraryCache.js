@@ -1137,6 +1137,14 @@ class LibraryCacheManager {
     }
   }
 
+  qualityChanged(mark) {
+    if (typeof process === 'undefined' || !process.env.IS_ELECTRON) return false;
+    const settings = this.store.state.settings;
+    if (mark?.quality) return mark.quality !== manualCacheQuality(settings);
+    return Boolean(
+      settings.manualCacheQuality && settings.manualCacheQuality !== 'follow'
+    );
+  }
   async run(mode, targets) {
     if (this.running || this.starting) return;
     const requestedScope = libraryScope(this.store.state.data);
@@ -1222,8 +1230,7 @@ class LibraryCacheManager {
         target =>
           mode === 'check' ||
           needsCacheUpdate(this.marks[target.key]) ||
-          this.marks[target.key]?.quality !==
-            manualCacheQuality(this.store.state.settings)
+          this.qualityChanged(this.marks[target.key])
       );
     this.running = true;
     this.total = list.length;
