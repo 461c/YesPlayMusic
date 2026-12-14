@@ -15,7 +15,7 @@ s=re.sub(r'^[ \t]*\.(?:type|size|ident|file|hidden|local|cfi_\w+).*$', '',s,flag
 s=re.sub(r'\.section\s+\.rodata.*','.section .rdata,"dr"',s)
 s=re.sub(r'\.section\s+\.note.*','',s)
 s=re.sub(r'\.section\s+\.data.rel.*','.data',s)
-s=re.sub(r"\.comm\s+(\w+),(\d+),\d+",r".lcomm \1,\2,16",s)
+s=re.sub(r"\.comm\s+([\w.]+),(\d+),\d+",r".lcomm \1,\2,16",s)
 b=s.encode()
 api('SetModuleInlineAsm2',None,P,S,c.c_size_t)(mod,b,len(b))
 if api('TargetMachineEmitToFile',I,P,P,S,I,P)(machine,mod,b'main.obj',1,R(err)):raise Exception(err.value)

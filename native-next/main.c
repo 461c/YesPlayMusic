@@ -1,214 +1,318 @@
 #include "win.h"
 static H window;
 #include "audio.h"
-#define CAP 512
-#define PATHLEN 1024
-#define WIDTH 840
-#define HEIGHT 508
-#define INK 0x37231D
-#define BLUE 0xEB5A32
-#define MUTED 0x917E73
-#define WHITE 0xFFFFFF
-static W paths[CAP][PATHLEN],files[65536],label[128];
-static int count,indexNow,top,dpi=96,drag;
-static H dc,fonts[4];
-static int px(int n){return (n*dpi+48)/96;}
-static int clamp(int n,int hi){return n<0?0:n>hi?hi:n;}
-static void refresh(void){InvalidateRect(window,0,0);}
-static Str nameOf(Str p){
- Str name=p;
- while(*p){if(*p=='\\'||*p=='/')name=p+1;p++;}
- return name;
-}
-static void selectTrack(int n){
- if(!count)return;
- indexNow=(n+count)%count;
- if(indexNow<top || indexNow>=top+6)top=clamp(indexNow-2,count>6?count-6:0);
- startAudio(paths[indexNow]);refresh();
-}
+#include "common.h"
+#include "net.h"
+#include "library.h"
+#include "art.h"
+#include "metadata.h"
+#include "controller.h"
+#include "ui.h"
 
-static const W filter[]=L"音乐文件\0*.mp3;*.flac;*.wav;*.m4a;*.aac;*.wma;*.ogg\0所有文件\0*.*\0";
-static void choose(void){
- Open o={0}; files[0]=0;
- o.size=sizeof o;o.owner=window;o.file=files;o.maxFile=65536;o.filter=filter;
- o.caption=L"打开音乐 · 可多选";o.flags=0x80000|0x200|0x1000|8|4;
- if(!GetOpenFileNameW(&o))return;
- int len=lstrlenW(files);W *p=files+len+1;
- int n=0;
- if(o.offset<=len){
-   if(len<PATHLEN)lstrcpynW(paths[n++],files,PATHLEN);
- }else{
-   while(*p && n<CAP){
-     int k=lstrlenW(p);
-     if(len+k+2<=PATHLEN){
-       W *dest=paths[n++];lstrcpynW(dest,files,PATHLEN);
-       dest[len]='\\';lstrcpynW(dest+len+1,p,PATHLEN-len-1);
-     }
-     p+=k+1;
-   }
+static Tray tray;
+static H appIcon;
+static int trayActive,hidden;
+static void restore(void){
+ hidden=0;ShowWindow(window,9);SetForegroundWindow(window);refresh();
+ if(trayActive){Shell_NotifyIconW(2,&tray);trayActive=0;}
+}
+static void hide(void){
+ tray.size=sizeof tray;tray.hwnd=window;tray.id=1;tray.flags=7;tray.msg=0x8003;tray.icon=appIcon;
+ put(tray.tip,L"YesPlayMusic Next");
+ if(!trayActive)trayActive=Shell_NotifyIconW(0,&tray);
+ if(!trayActive){toast(L"无法创建托盘图标");return;}
+ hidden=1;ShowWindow(window,0);saveState();
+}
+static void trayMenu(void){
+ Point p;GetCursorPos(&p);H menu=CreatePopupMenu();
+ AppendMenuW(menu,0,A_RESTORE,L"显示播放器");
+ AppendMenuW(menu,0,A_PREV,L"上一首");AppendMenuW(menu,0,A_TOGGLE,playing?L"暂停":L"播放");
+ AppendMenuW(menu,0,A_NEXT,L"下一首");AppendMenuW(menu,0,A_QUIT,L"退出");
+ SetForegroundWindow(window);int cmd=TrackPopupMenu(menu,0x102,p.x,p.y,0,window,0);
+ DestroyMenu(menu);PostMessageW(window,0,0,0);
+ if(cmd==A_RESTORE)restore();else if(cmd==A_PREV)advance(-1,0);
+ else if(cmd==A_NEXT)advance(1,0);else if(cmd==A_TOGGLE){if(!active())restore();toggle();}
+ else if(cmd==A_QUIT)DestroyWindow(window);
+}
+static void editQueue(int row){
+ if(row<0||row>=viewCount)return;
+ Point p;GetCursorPos(&p);H menu=CreatePopupMenu();
+ AppendMenuW(menu,0,1,L"立即播放");
+ AppendMenuW(menu,0,2,L"下一首播放");
+ AppendMenuW(menu,0,3,L"添加到队列末尾");
+ int index=rowIndex(row);
+ AppendMenuW(menu,0,4,index>=0&&lib[index].liked?L"取消喜欢":L"添加到我喜欢");
+ if(view==QUEUE&&row!=st.qindex)AppendMenuW(menu,0,5,L"从队列移除");
+ int cmd=TrackPopupMenu(menu,0x102,p.x,p.y,0,window,0);DestroyMenu(menu);
+ if(!cmd||row>=viewCount)return;
+ if(cmd==1){playRow(row);return;}
+ if(cmd==5 && view==QUEUE && row!=st.qindex){
+  for(int i=row;i<st.qlen-1;i++)queue[i]=queue[i+1];
+  if(st.qindex>row)st.qindex--;
+  st.qlen--;dirty=1;rebuild();refresh();return;
  }
- if(n){count=n;top=0;selectTrack(0);}
+ index=view==RESULTS?remember(&results[row]):rowIndex(row);
+ if(index<0){toast(L"曲库已满");return;}
+ if(cmd==4){like(index);return;}
+ if(st.qlen==MAX_QUEUE){toast(L"队列已满");return;}
+ int at=cmd==2&&st.qlen?st.qindex+1:st.qlen;
+ for(int i=st.qlen;i>at;i--)queue[i]=queue[i-1];
+ queue[at]=index;st.qlen++;dirty=1;rebuild();
+ if(!active()){st.qindex=0;prepare(queue[0],1,0);}
+ toast(cmd==2?L"已添加到下一首":L"已加入播放队列");
 }
-static void toggle(void){
- if(!count){choose();return;}
- if(!player || failed){selectTrack(indexNow);return;}
- if(playing)(*player)->pause(player);else (*player)->play(player);
-}
-static void fill(int x,int y,int w,int h,int radius,U color){
- H brush=CreateSolidBrush(color),old=SelectObject(dc,brush);
- if(radius<0)Ellipse(dc,px(x),px(y),px(x+w),px(y+h));
- else if(radius)RoundRect(dc,px(x),px(y),px(x+w),px(y+h),px(radius*2),px(radius*2));
- else{ Rect r={px(x),px(y),px(x+w),px(y+h)};FillRect(dc,&r,brush); }
- SelectObject(dc,old);DeleteObject(brush);
-}
-static void text(int x,int y,int w,int h,Str str,int font,U color,int center){
- Rect r={px(x),px(y),px(x+w),px(y+h)};
- SelectObject(dc,fonts[font]);SetTextColor(dc,color);
- DrawTextW(dc,str,-1,&r,0x8000|0x800|0x20|4|center);
-}
-static void triangle(int x,int y,int d,int size,U color){
- Point p[3]={{px(x-d*size/2),px(y-size)},{px(x-d*size/2),px(y+size)},{px(x+d*size),px(y)}};
- H b=CreateSolidBrush(color),o=SelectObject(dc,b);Polygon(dc,p,3);SelectObject(dc,o);DeleteObject(b);
-}
-static void clockText(int x,L ticks){
- int s=(int)(ticks/10000000);
- wsprintfW(label,L"%02d:%02d",s/60,s%60);text(x,421,46,24,label,0,MUTED,1);
-}
-static void paint(H target,int barOnly){
- int w=px(WIDTH),off=barOnly?px(394):0,h=px(HEIGHT)-off;
- dc=CreateCompatibleDC(target);H bmp=CreateCompatibleBitmap(target,w,h);
- H original=SelectObject(dc,bmp);SelectObject(dc,GetStockObject(8));SetBkMode(dc,1);
- SetViewportOrgEx(dc,0,-off,0);
- if(!barOnly){
- fill(0,0,WIDTH,HEIGHT,0,WHITE);
- fill(28,22,34,34,10,BLUE);
- for(int i=0;i<4;i++){
-   int height=(int[]){9,20,14,7}[i];
-   fill(36+i*5,39-height/2,3,height,2,WHITE);
+static void memory(void){
+ struct { U cb,faults; Q peak,working,peakPaged,paged,peakNon,non,page,peakPage,privateBytes; } m={0};
+ m.cb=sizeof m;
+ if(K32GetProcessMemoryInfo(GetCurrentProcess(),&m,m.cb)){
+  wsprintfW(label,L"当前工作集   %d MiB\n峰值工作集   %d MiB\n专用提交量   %d MiB\n\n曲库   %d 首     队列   %d 首\n仅统计当前原生播放器进程。",(int)(m.working>>20),(int)(m.peak>>20),(int)(m.privateBytes>>20),st.count,st.qlen);
+  MessageBoxW(window,label,L"YesPlayMusic Next  ·  内存快照",64);
  }
- text(73,18,174,40,L"YesPlayMusic",3,INK,0);
- fill(238,27,53,23,6,0xffefe6);text(238,27,53,23,L"NEXT",1,BLUE,1);
- fill(672,19,140,40,11,BLUE);text(672,19,140,40,L"＋  打开音乐",2,WHITE,1);
- fill(28,83,286,286,22,0xffe4cf);
- // A record sleeve drawn with GDI, no decoded background bitmaps.
- fill(50,105,242,242,-1,0x462719);
- for(int r=116;r>=55;r-=4){
-   fill(171-r,226-r,2*r,2*r,-1,0x614335);
-   fill(172-r,227-r,2*r-2,2*r-2,-1,0x47291c);
- }
- fill(119,174,104,104,-1,BLUE);fill(149,204,44,44,-1,0xffcf91);
- fill(165,220,12,12,-1,WHITE);
- text(346,79,190,32,L"播放队列",3,INK,0);
- wsprintfW(label,L"%d 首",count);text(736,82,70,28,label,1,MUTED,1);
- if(!count){
-   text(347,191,457,36,L"将音乐拖到这里",3,INK,1);
-   text(347,234,457,26,L"或按 Ctrl + O 选择本地文件，可多选",1,MUTED,1);
- }
- for(int i=0;i<6 && top+i<count;i++){
-   int n=top+i,y=120+42*i,on=n==indexNow;
-   if(on)fill(343,y,469,40,10,0xfff2eb);
-   wsprintfW(label,L"%02d",n+1);
-   text(346,y,48,40,label,1,on?BLUE:MUTED,1);
-   text(400,y,394,40,nameOf(paths[n]),on?2:1,on?BLUE:INK,0);
- }
- }
- fill(0,394,WIDTH,114,0,0xfaf8f7);
- text(29,412,234,32,count?nameOf(paths[indexNow]):L"暂未播放",2,INK,0);
- text(29,444,244,28,failed?L"无法播放，请检查文件或系统解码器":playing?L"正在播放 · 本地音乐":count?L"已暂停":L"本地音乐",0,failed?0x3444c4:MUTED,0);
- triangle(353,434,-1,9,INK);fill(342,425,3,18,1,INK);
- triangle(487,434,1,9,INK);fill(496,425,3,18,1,INK);
- fill(395,409,50,50,-1,BLUE);
- if(playing){fill(412,424,5,20,2,WHITE);fill(423,424,5,20,2,WHITE);}
- else triangle(419,434,1,11,WHITE);
- clockText(278,elapsed);clockText(517,duration);
- fill(280,476,280,4,2,0xe7dfda);
- int progress=duration>0?clamp((int)(elapsed*280/duration),280):0;
- if(progress)fill(280,476,progress,4,2,BLUE);
- fill(275+progress,473,10,10,-1,BLUE);
- wsprintfW(label,L"音量  %d",volume);text(615,428,73,28,label,1,MUTED,1);
- fill(695,440,110,4,2,0xe7dfda);int vx=volume*110/100;
- if(vx)fill(695,440,vx,4,2,BLUE);
- fill(690+vx,437,10,10,-1,BLUE);
- SetViewportOrgEx(dc,0,0,0);
- BitBlt(target,0,off,w,h,dc,0,0,0xcc0020);
- SelectObject(dc,original);DeleteObject(bmp);DeleteDC(dc);
 }
+static void cleanMissing(void){
+ if(MessageBoxW(window,L"移除系统确认不存在的本地曲目？请先连接存有音乐的移动硬盘。不会删除磁盘文件。",L"整理音乐库",0x24)!=6)return;
+ static int map[MAX_LIB];int k=0,n=st.count;
+ for(int i=0;i<n;i++){
+  if(!isOnline(i)&&i!=st.now&&GetFileAttributesW(lib[i].path)==~0u){
+   U e=GetLastError();if(e==2||e==3){map[i]=-1;continue;}
+  }
+  if(k!=i)copy(&lib[k],&lib[i],sizeof(Track));
+  map[i]=k++;
+ }
+ if(active())st.now=map[st.now];
+ st.count=k;k=0;
+ for(int i=0;i<st.qlen;i++)if(map[queue[i]]>=0){
+  if(i==st.qindex)st.qindex=k;
+  queue[k++]=map[queue[i]];
+ }
+ st.qlen=k;st.qindex=clamp(st.qindex,max(0,k-1));dirty=1;rebuild();
+ wsprintfW(label,L"已移除 %d 个失效路径",n-st.count);toast(label);
+}
+static void changeVolume(int v){muted=0;setVolume(v);dirty=1;refresh();}
 static void slide(int x){
- if(drag==1)seek(duration*clamp(x-280,280)/280);
- if(drag==2)setVolume(clamp(x-695,110)*100/110);
+ if(drag==1&&player)seek(duration*clamp(x-rangeX,rangeW)/rangeW);
+ if(drag==2)changeVolume(clamp(x-volX,88)*100/88);
  refresh();
 }
+static void action(int id){
+ if(!id)return;
+ SetFocus(window);
+ if(id>=A_LINE){
+  int i=max(currentLine,0)+id-A_LINE-6;if(i>=0&&i<lineCount)seek((L)lines[i].ms*10000);
+ }else if(id>=A_STAR){
+  int n=top+id-A_STAR;
+  if(n<viewCount)like(view==RESULTS?remember(&results[n]):rowIndex(n));
+ }else if(id>=A_ROW)playRow(top+id-A_ROW);
+ else if(id>=A_TOP&&id<A_TOP+5)search(LIST,chartIDs[id-A_TOP]);
+ else if(id>=A_HOME&&id<=A_PREFS){
+  if(id==A_LIB){*keyword=0;SetWindowTextW(windowEdit,L"");}
+  if(id==A_WORDS&&view==WORDS)navigate(previousView);
+  else navigate(id-A_HOME);
+ }else switch(id){
+ case A_CLEAR:SetWindowTextW(windowEdit,L"");*keyword=0;top=0;rebuild();SetFocus(windowEdit);break;
+ case A_FIND:
+  if(view==WORDS)navigate(previousView);
+  SetFocus(windowEdit);SendMessageW(windowEdit,0xb1,0,-1);break;
+ case A_LIBRARY_SEARCH:
+  GetWindowTextW(windowEdit,keyword,LEN(keyword));navigate(LIBRARY);SetFocus(windowEdit);break;
+ case A_PLAYALL:st.mode=LOOP;playRow(0);break;
+ case A_SHUFFLE:if(viewCount){st.mode=RANDOM;seed=noise(seed+GetTickCount());playRow(seed%viewCount);}break;
+ case A_FAV:if(active())like(st.now);else toast(L"先选择一首歌曲");break;
+ case A_OPEN:choose();break;
+ case A_FOLDER:folder();break;
+ case A_BACK:navigate(previousView);break;
+ case A_TOGGLE:toggle();break;
+ case A_PREV:advance(-1,0);break;
+ case A_NEXT:advance(1,0);break;
+ case A_MODE:st.mode=(st.mode+1)%3;dirty=1;
+  toast(st.mode==LOOP?L"列表循环":st.mode==ONE?L"单曲循环":L"随机播放");break;
+ case A_MUTE:
+  if(volume){lastVolume=volume;muted=1;setVolume(0);}else changeVolume(lastVolume);
+  break;
+ case A_THEME:st.dark=!st.dark;theme();dirty=1;InvalidateRect(windowEdit,0,1);break;
+ case A_API:releaseJob(pending[0]);pending[0]=0;st.local=!st.local;dirty=1;searchRev++;searching=0;
+  toast(st.local?L"已切换至本地 API，请确保服务已启动":L"已切换至网易云公开接口");break;
+ case A_DIAG:memory();break;
+ case A_TRAY:hide();break;
+ case A_CLEAN:cleanMissing();break;
+ case A_CLEARHISTORY:
+  if(MessageBoxW(window,L"清空最近播放记录？不会删除歌曲。",L"最近播放",0x24)==6){
+   for(int i=0;i<st.count;i++)lib[i].recent=0;
+   st.lastPlayed=0;dirty=1;rebuild();
+  }break;
+ case A_SEEK:case A_VOLUME:drag=id==A_SEEK?1:2;SetCapture(window);slide(mx);break;
+ }
+ refresh();
+}
+static void tick(void){
+ static int ticks;
+ for(int i=0;i<LEN(jobs);i++)if(jobs[i])delivered(i);
+ if(++ticks==40){saveState();ticks=0;}
+ if(*notice && (int)(GetTickCount()-noticeUntil)>=0){*notice=0;refresh();}
+ if(!player||failed||!active())return;
+ int was=playing;L old=elapsed;poll();
+ if(pendingSeek && duration>0 && playing){
+  if(pendingSeek<duration-20000000)seek(pendingSeek);
+  pendingSeek=0;
+ }
+ if(duration>0 && !now()->seconds)now()->seconds=(int)(duration/10000000);
+ if(old==elapsed&&was==playing)return;
+ int line=lineAt(lines,lineCount,(int)(elapsed/10000));
+ int all=(line!=currentLine&&view==WORDS)||(was!=playing&&view==HOME);currentLine=line;
+ if(hidden || IsIconic(window))return;
+ if(all)refresh();else{Rect r={0,px(bar),px(width),px(height)};InvalidateRect(window,&r,0);}
+}
+static void keys(Q w,L flags){
+ int ctrl=GetKeyState(17)<0,shift=GetKeyState(16)<0;
+ if((flags&(1LL<<30))&&w!=37&&w!=38&&w!=39&&w!=40)return;
+ if(ctrl&&w=='O')action(shift?A_FOLDER:A_OPEN);
+ else if(ctrl&&w=='F')action(A_FIND);
+ else if(ctrl&&w=='M')action(shift?A_DIAG:A_TRAY);
+ else if(ctrl&&w=='D')action(A_FAV);
+ else if(ctrl&&w=='L')action(A_WORDS);
+ else if(ctrl&&w=='T')action(A_THEME);
+ else if(w==27)navigate(view==WORDS?previousView:HOME);
+ else if(w==32)action(A_TOGGLE);
+ else if(w==37||w==39)seek(elapsed+(w==37?-50000000:50000000));
+ else if(w==38||w==40)changeVolume(volume+(w==38?5:-5));
+ else if(w==33||w==34)advance(w==33?-1:1,0);
+ refresh();
+}
+typedef struct {Point reserve,maxsize,maxpos,mintrack,maxtrack;} Limits;
 static L proc(H h,U msg,Q w,L l){
- int x=(short)l*96/dpi,y=(short)(l>>16)*96/dpi;
  switch(msg){
- case 2: closeAudio();PostQuitMessage(0);return 0;
- case 15:{Paint ps;H target=BeginPaint(h,&ps);paint(target,ps.area.y>=px(394));EndPaint(h,&ps);return 0;}
+ case 2:
+  if(active())dirty=1;
+  saveState();closeAudio();forgetArt();
+  if(trayActive)Shell_NotifyIconW(2,&tray);
+  PostQuitMessage(0);return 0;
+ case 5:
+  if(w!=1){
+   width=((int)(W)l*96+dpi-1)/dpi;height=((int)(W)(l>>16)*96+dpi-1)/dpi;
+   if(window){layout();rebuild();refresh();}
+  }
+  return 0;
+ case 0x24:{
+  Limits *v=(Limits*)l;Rect r={0,0,px(920),px(618)};AdjustWindowRect(&r,0xcf0000,0);
+  v->mintrack=(Point){r.r-r.x,r.b-r.y};return 0;
+ }
+ case 15:{Paint ps;H d=BeginPaint(h,&ps);if(window&&bar>0)paint(d,ps.area.y>=px(bar)&&barHits>0);EndPaint(h,&ps);return 0;}
  case 20:return 1;
- case 0x100:
-   if(l&(1LL<<30) && (w==32||w=='O'))return 0;
-   if(w==32)toggle();
-   else if(w=='O')choose();
-   else if(w==37||w==39)seek(elapsed+(w==37?-50000000:50000000));
-   else if(w==38||w==40)setVolume(volume+(w==38?5:-5));
-   else if(w==33||w==34)selectTrack(indexNow+(w==33?-1:1));
-   refresh();return 0;
- case 0x113:
-   if(player && !failed){poll();Rect bar={0,px(394),px(WIDTH),px(HEIGHT)};InvalidateRect(h,&bar,0);}
-   return 0;
- case 0x201:
-   if(x>=672 && x<=812 && y>=19 && y<=59)choose();
-   else if(!count && x>=345 && y>120 && y<370)choose();
-   else if(x>=343 && x<=812 && y>=120 && y<372 && top+(y-120)/42<count)selectTrack(top+(y-120)/42);
-   else if(y>=466 && y<=493 && x>=270 && x<=570)drag=1;
-   else if(y>=425 && y<=460 && x>=685 && x<=815)drag=2;
-   else if(y>=407 && y<=460 && x>=329 && x<=511){
-     if(x<382)selectTrack(indexNow-1);
-     else if(x>458)selectTrack(indexNow+1);
-     else toggle();
-   }
-   if(drag){SetCapture(h);slide(x);}return 0;
- case 0x200:if(drag)slide(x);return 0;
- case 0x202:if(drag){slide(x);drag=0;ReleaseCapture();}return 0;
+ case 0x133:SetTextColor((H)w,ink);SetBkColor((H)w,panel);return (L)editBrush;
+ case 0x111:
+  if((H)l==windowEdit&&(w>>16)==0x300){
+   GetWindowTextW(windowEdit,keyword,LEN(keyword));
+   if(view==LIBRARY){top=0;rebuild();}refresh();
+  }return 0;
+ case 0x100:keys(w,l);return 0;
+ case 0x113:tick();return 0;
+ case 0x319:{
+  int cmd=(int)(l>>16)&0xfff;
+  if(cmd==11 || cmd==12){advance(cmd==11?1:-1,0);return 1;}
+  if(cmd==14){toggle();return 1;}
+  break;
+ }
+ case 0x205:{
+  int y=(short)(l>>16)*96/dpi;
+  if(view>=LIBRARY&&view<=RESULTS&&y>=207&&y<207+visible*49)editQueue(top+(y-207)/49);
+  return 0;
+ }
+ case 0x201:case 0x200:{
+  int old=targetAt();mx=(short)l*96/dpi;my=(short)(l>>16)*96/dpi;int id=targetAt();
+  if(msg==0x201){if(!id)SetFocus(window);action(id);}
+  else if(drag)slide(mx);
+  else if(old!=id)refresh();
+  SetCursor(id?hand:arrow);return 0;
+ }
+ case 0x202:if(drag){slide((short)l*96/dpi);drag=0;ReleaseCapture();}return 0;
  case 0x215:drag=0;return 0;
- case 0x20A:
-   if(count>6){top=clamp(top+((short)(w>>16)>0?-1:1),count-6);refresh();}
-   return 0;
+ case 0x20A:{
+  int dir=(short)(w>>16)>0?-1:1;
+  if(my>=bar)changeVolume(volume-dir*4);
+  else if(view>=LIBRARY&&view<=RESULTS){top=clamp(top+dir*3,max(0,viewCount-visible));refresh();}
+  return 0;
+ }
  case 0x233:{
-   H drop=(H)w;U n=DragQueryFileW(drop,~0u,0,0);int k=0;
-   for(U i=0;i<n && k<CAP;i++)
-     if(DragQueryFileW(drop,i,0,0)<PATHLEN && DragQueryFileW(drop,i,paths[k],PATHLEN))k++;
-   DragFinish(drop);if(k){count=k;top=0;selectTrack(0);}return 0;
+  H drop=(H)w;U n=DragQueryFileW(drop,~0u,0,0);importCount=0;
+  for(U i=0;i<n&&importCount<MAX_QUEUE;i++){
+   if(DragQueryFileW(drop,i,0,0)>=MAX_PATH_CHARS||!DragQueryFileW(drop,i,browseFile,LEN(browseFile)))continue;
+   U attr=GetFileAttributesW(browseFile);if(attr==~0u)continue;
+   if(attr&16)scan(browseFile,0);else appendLocal(browseFile);
+  }
+  DragFinish(drop);finishImport();return 0;
  }
  case 0x8001:
-   if(w==generation){
-     if(l)selectTrack(indexNow+1);
-     else {closeAudio();failed=1;refresh();}
-   }
-   return 0;
+  if(w==generation && player){
+   if(l)advance(1,1);
+   else if(active()&&isOnline(st.now)&&!triedOuter){playOuter();refresh();}
+   else {closeAudio();failed=1;toast(L"加载失败，请检查网络、播放权限或音频格式");}
+  }return 0;
+ case 0x8002:delivered((U)w);return 0;
+ case 0x8003:
+  if(l==0x202||l==0x203)restore();else if(l==0x205)trayMenu();
+  return 0;
  }
  return DefWindowProcW(h,msg,w,l);
 }
 static void error(Str msg){MessageBoxW(0,msg,L"YesPlayMusic Next",16);ExitProcess(1);}
+static H makeIcon(void){
+ static U pixels[1024];static Byte mask[128];
+ for(int y=0;y<32;y++)for(int x=0;x<32;x++){
+  int on=0;
+  for(int i=0;i<4;i++){
+   int sz=(int[]){10,20,14,8}[i];if(x>=7+i*5&&x<10+i*5&&y>=16-sz/2&&y<16+sz/2)on=1;
+  }
+  int dx=max(0,max(8-x,x-23)),dy=max(0,max(8-y,y-23));
+  pixels[y*32+x]=(dx*dx+dy*dy>66)?0:on?0xffffffff:0xff325be6;
+ }
+ return CreateIcon(instance,32,32,1,32,mask,(Byte*)pixels);
+}
+static void initUI(void){
+ H screen=GetDC(0);dpi=GetDeviceCaps(screen,88);ReleaseDC(0,screen);
+ if(dpi<72)dpi=96;
+ int sw=GetSystemMetrics(0),sh=GetSystemMetrics(1);
+ if(sw<px(940)||sh<px(720))dpi=max(60,min(sw*96/960,sh*96/730));
+ int sizes[]={12,14,15,19,24,29,38,18,20,13};
+ for(int i=0;i<LEN(sizes);i++){
+  fonts[i]=CreateFontW(-px(sizes[i]),0,0,0,i==1||i==7?400:700,0,0,0,1,0,0,5,0,
+   i==7?L"Segoe MDL2 Assets":i==8?L"Segoe UI":L"Microsoft YaHei UI");
+ }
+ instance=GetModuleHandleW(0);appIcon=makeIcon();
+ arrow=LoadCursorW(0,(Str)32512);hand=LoadCursorW(0,(Str)32649);
+ Class cls={0,proc,0,0,instance,appIcon,arrow,0,0,L"YesPlayMusicNextV2"};
+ if(!RegisterClassW(&cls))error(L"窗口初始化失败。");
+ U style=0x02cf0000;
+ width=min(1120,sw*96/dpi-32);height=min(776,sh*96/dpi-106);
+ Rect r={0,0,px(width),px(height)};AdjustWindowRect(&r,style,0);
+ int w=r.r-r.x,h=r.b-r.y;
+ window=CreateWindowExW(0,cls.name,L"YesPlayMusic Next  ·  0.2",style,(sw-w)/2,(sh-h)/2,w,h,0,0,instance,0);
+ if(!window)error(L"无法打开播放器窗口。");
+ theme();layout();
+ windowEdit=CreateWindowExW(0,L"EDIT",L"",0x50010080,0,0,1,1,window,(H)10,instance,0);
+ SendMessageW(windowEdit,0x30,(Q)fonts[1],1);SendMessageW(windowEdit,0xc5,LEN(keyword)-1,0);
+ SendMessageW(windowEdit,0x1501,0,(L)L"搜索歌曲、歌手或歌单链接");
+ layout();rebuild();
+ if(active())prepare(st.now,0,st.resume);
+ DragAcceptFiles(window,1);SetTimer(window,1,250,0);ShowWindow(window,1);
+}
 void start(void){
  SetProcessDPIAware();
  if(CoInitializeEx(0,2)<0)error(L"无法初始化 COM。");
- H lib=LoadLibraryExW(L"mfplay.dll",0,0x800);
- if(lib)createPlayer=(CreatePlayer)GetProcAddress(lib,"MFPCreateMediaPlayer");
+ H libMF=LoadLibraryExW(L"mfplay.dll",0,0x800);
+ if(libMF)createPlayer=(CreatePlayer)GetProcAddress(libMF,"MFPCreateMediaPlayer");
  if(!createPlayer)error(L"请先安装 Windows 媒体功能包（Media Feature Pack）。");
- H screen=GetDC(0);dpi=GetDeviceCaps(screen,88);ReleaseDC(0,screen);
- for(int i=0;i<4;i++){
-   int sz=(int[]){12,14,16,22}[i];
-   fonts[i]=CreateFontW(-px(sz),0,0,0,i<2?400:700,0,0,0,1,0,0,5,0,L"Microsoft YaHei UI");
+ GdiInit gd={1,0,0,1};GdiplusStartup(&gdip,&gd,0);
+ loadState();landscape(hero,1152,256,0);for(int i=0;i<5;i++)landscape(sleeve[i],240,240,i+1);
+ initUI();Msg m;
+ while(GetMessageW(&m,0,0,0)>0){
+  if(m.hwnd==windowEdit&&m.msg==0x100){
+   if(m.w==13){submit();continue;}
+   if(m.w==27){SetFocus(window);continue;}
+   if(m.w=='A'&&GetKeyState(17)<0){SendMessageW(windowEdit,0xb1,0,-1);continue;}
+  }
+  TranslateMessage(&m);DispatchMessageW(&m);
  }
- H inst=GetModuleHandleW(0);
- Class cls={0,proc,0,0,inst,LoadIconW(0,(Str)32512),LoadCursorW(0,(Str)32512),0,0,L"YesPlayMusicNext"};
- if(!RegisterClassW(&cls))error(L"窗口初始化失败。");
- U style=0xca0000;Rect box={0,0,px(WIDTH),px(HEIGHT)};AdjustWindowRect(&box,style,0);
- window=CreateWindowExW(0,cls.name,L"YesPlayMusic Next  ·  本地音乐",style,0x80000000,0,box.r-box.x,box.b-box.y,0,0,inst,0);
- if(!window)error(L"无法打开播放器窗口。");
- DragAcceptFiles(window,1);SetTimer(window,1,350,0);ShowWindow(window,1);
- Msg m;
- while(GetMessageW(&m,0,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}
- for(int i=0;i<4;i++)DeleteObject(fonts[i]);
+ for(int i=0;i<LEN(fonts);i++)DeleteObject(fonts[i]);
+ DeleteObject(editBrush);DestroyIcon(appIcon);if(gdip)GdiplusShutdown(gdip);
  CoUninitialize();ExitProcess(0);
 }

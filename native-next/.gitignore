@@ -5,3 +5,9 @@
 main.s
 imports.def
 /test
+/atest
+/preview
+/raw.pix
+/ui.png
+/needs
+/got
