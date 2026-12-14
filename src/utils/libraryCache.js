@@ -1138,7 +1138,8 @@ class LibraryCacheManager {
   }
 
   qualityChanged(mark) {
-    if (typeof process === 'undefined' || !process.env.IS_ELECTRON) return false;
+    if (typeof process === 'undefined' || !process.env.IS_ELECTRON)
+      return false;
     const settings = this.store.state.settings;
     if (mark?.quality) return mark.quality !== manualCacheQuality(settings);
     return Boolean(
