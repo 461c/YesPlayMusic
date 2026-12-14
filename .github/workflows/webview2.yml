@@ -80,6 +80,7 @@ jobs:
           New-Item -ItemType Directory -Force (Join-Path $stage 'electron') | Out-Null
           Copy-Item 'src/electron/settingsBackup.js' (Join-Path $stage 'electron')
           Copy-Item 'src/electron/settings-silence.json' (Join-Path $stage 'electron')
+          Copy-Item 'src/electron/ncbl.js' (Join-Path $stage 'electron')
           npm install --prefix $stage --omit=dev --ignore-scripts --no-audit --no-fund --save-exact @neteaseapireborn/api@4.29.7
           if ($LASTEXITCODE -ne 0) { throw 'API dependency install failed' }
           $tmp = Join-Path $PWD 'node-runtime'
@@ -88,6 +89,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Node runtime package download failed' }
           tar -xf (Join-Path $tmp 'node-win-x64-22.24.0.tgz') -C $tmp
           Copy-Item (Join-Path $tmp 'package/bin/node.exe') $stage
+          Push-Location $stage
+          try {
+            & (Join-Path $stage 'node.exe') -e "require('./ncmModDef.js')"
+            $routeCheckExit = $LASTEXITCODE
+          } finally {
+            Pop-Location
+          }
+          if ($routeCheckExit -ne 0) { throw 'Packaged API route modules failed to load' }
           Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile (Join-Path $stage 'MicrosoftEdgeWebview2Setup.exe')
           $makensis = @('C:/Program Files (x86)/NSIS/makensis.exe', 'C:/Program Files/NSIS/makensis.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (!$makensis) {
