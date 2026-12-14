@@ -1,0 +1,7 @@
+*.a
+*.obj
+*.tmp
+*.exe
+main.s
+imports.def
+/test

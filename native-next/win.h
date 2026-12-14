@@ -1,0 +1,36 @@
+// Minimal x64 Win32 declarations. No CRT, external codecs or browser runtime.
+typedef void *H;
+typedef unsigned short W;
+typedef const W *Str;
+typedef unsigned U;
+typedef long long L;
+typedef unsigned long long Q;
+typedef struct { int x,y; } Point;
+typedef struct { int x,y,r,b; } Rect;
+typedef struct { H hwnd; U msg; Q w; L l; U time; Point pt; U priv; } Msg;
+typedef struct { U style; L (*proc)(H,U,Q,L); int c,w; H inst,icon,cursor,bg; Str menu,name; } Class;
+typedef struct {
+ U size; H owner,inst; Str filter; W *custom; U maxCustom,index;
+ W *file; U maxFile; W *title; U maxTitle; Str dir,caption; U flags;
+ W offset,ext; Str defext; L data; H hook; Str tpl; H reserved; U res,flagsEx;
+} Open;
+typedef struct { H dc; int erase; Rect area; int restore,inc; char data[32]; } Paint;
+_Static_assert(sizeof(Open)==152 && sizeof(Class)==72 && sizeof(Paint)==72,"Win64 required");
+H GetModuleHandleW(Str); void ExitProcess(U); H LoadLibraryExW(Str,H,U); H GetProcAddress(H,const char*);
+int lstrlenW(Str); W *lstrcpynW(W*,Str,int);
+int CoInitializeEx(H,U); void CoUninitialize(void);
+int SetProcessDPIAware(void); W RegisterClassW(Class*); H LoadCursorW(H,Str); H LoadIconW(H,Str);
+H CreateWindowExW(U,Str,Str,U,int,int,int,int,H,H,H,H);
+int ShowWindow(H,int); int GetMessageW(Msg*,H,U,U); L DispatchMessageW(Msg*); int TranslateMessage(Msg*);
+L DefWindowProcW(H,U,Q,L); void PostQuitMessage(int); int PostMessageW(H,U,Q,L);
+int InvalidateRect(H,Rect*,int); H BeginPaint(H,Paint*); int EndPaint(H,Paint*);
+int GetClientRect(H,Rect*); int AdjustWindowRect(Rect*,U,int); int MessageBoxW(H,Str,Str,U);
+H GetDC(H); int ReleaseDC(H,H); Q SetTimer(H,Q,U,H); int DrawTextW(H,Str,int,Rect*,U);
+int FillRect(H,Rect*,H); int wsprintfW(W*,Str,...); H SetCapture(H); int ReleaseCapture(void);
+int GetOpenFileNameW(Open*); void DragAcceptFiles(H,int); U DragQueryFileW(H,U,W*,U); void DragFinish(H);
+H CreateCompatibleDC(H); H CreateCompatibleBitmap(H,int,int); H SelectObject(H,H); H GetStockObject(int);
+int DeleteObject(H); int DeleteDC(H); int BitBlt(H,int,int,int,int,H,int,int,U);
+int SetViewportOrgEx(H,int,int,Point*);
+int GetDeviceCaps(H,int); H CreateSolidBrush(U); U SetTextColor(H,U); int SetBkMode(H,int);
+H CreateFontW(int,int,int,int,int,U,U,U,U,U,U,U,U,Str);
+int RoundRect(H,int,int,int,int,int,int); int Ellipse(H,int,int,int,int); int Polygon(H,Point*,int);
