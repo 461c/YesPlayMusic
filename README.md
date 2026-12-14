@@ -8,4 +8,4 @@ Win32 桌面壳承载原版 Vue 界面，使用系统 WebView2 Runtime。网易�
 
 SHA-256
 
-59f162b0030baf2331622eb9ea79ffe5c69b319fd4dcdfc2355b4ad5762d21db
+e0344717a5afc1670a9da1e79e1436409dd9758a26d0bef8af44c1f32f0e8c0c
