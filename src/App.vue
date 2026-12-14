@@ -18,6 +18,7 @@
         @after-enter="refreshScrollHandle"
       >
         <keep-alive
+          :max="6"
           include="Home,Artist,ArtistMV,Next,Search,Explore,Library,Tracking"
         >
           <router-view :key="$route.fullPath" />
