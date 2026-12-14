@@ -182,20 +182,9 @@
             <div class="item"
               ><div class="left"
                 ><div class="title">{{ audioSummary }}</div
-                ><div class="description"
-                  >导出全部已缓存的原始音频，不转换音质。同名文件会跳过。</div
                 ><div role="status" class="description">{{
                   audioNotice
                 }}</div></div
-              >
-              <div class="cache-actions"
-                ><button
-                  :disabled="exportingAudio || cacheClearing || manualCacheBusy"
-                  @click="copyAudio"
-                  >{{ exportingAudio ? '正在导出' : '导出音频' }}</button
-                ><button :disabled="manualCacheBusy" @click="resetCooldown"
-                  >强制解除缓存冷却</button
-                ></div
               ></div
             ></section
           ><CacheAccount
@@ -261,7 +250,7 @@
               </div>
               <div class="cache-actions">
                 <button
-                  :disabled="exportingAudio || cacheClearing || manualCacheBusy"
+                  :disabled="cacheClearing || manualCacheBusy"
                   @click="clearCache()"
                   >{{
                     cacheClearing
@@ -1210,8 +1199,8 @@ import {
   changeThemeColor,
   bytesToSize,
 } from '@/utils/common';
-import { libraryScope } from '@/utils/offlineLibrary';
-import { clearDB, countDBSize, exportAudio } from '@/utils/db';
+
+import { clearDB, countDBSize } from '@/utils/db';
 import { applyCustomCss } from '@/utils/customCss';
 import { isAndroid } from '@/utils/androidAudio';
 import PlayerButtonSettings from '@/components/PlayerButtonSettings.vue';
@@ -1239,7 +1228,7 @@ export default {
       artworkCache: { size: '0 B', count: 0, pending: 0 },
       artworkClearing: false,
       cacheClearing: false,
-      exportingAudio: false,
+
       audioSummary: '',
       audioNotice: '',
       cacheManager: libraryCacheManager(this.$store),
@@ -2089,33 +2078,6 @@ export default {
       } catch (e) {
         this.audioSummary = e.message;
       }
-    },
-    async copyAudio() {
-      this.exportingAudio = true;
-      this.audioNotice = '请选择导出文件夹';
-      try {
-        this.audioNotice = await exportAudio((done, total) => {
-          this.audioNotice = '正在导出 ' + done + ' / ' + total;
-        });
-      } catch (e) {
-        this.audioNotice = e.message;
-      } finally {
-        this.exportingAudio = false;
-        this.audioStats();
-      }
-    },
-    resetCooldown() {
-      const scope = libraryScope(this.$store.state.data);
-      if (!scope) {
-        this.audioNotice = '请先登录播放账号';
-        return;
-      }
-      const key = 'library-cache-cooldown:' + scope;
-      const active = Number(localStorage.getItem(key)) > Date.now();
-      localStorage.removeItem(key);
-      this.audioNotice = active
-        ? '已解除本地冷却，请手动继续缓存'
-        : '当前没有本地冷却';
     },
     async clearCache() {
       if (this.isAndroid) {

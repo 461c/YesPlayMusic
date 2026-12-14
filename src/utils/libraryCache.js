@@ -512,6 +512,12 @@ class LibraryCacheManager {
     return data;
   }
   async snapshot(target) {
+    if (this.separate && this.mode === 'update' && target.pagePlaylist) {
+      return {
+        playlist: JSON.parse(JSON.stringify(target.pagePlaylist)),
+        fromPage: true,
+      };
+    }
     const previous = this.snapshots.get(target.key);
     if (previous && Date.now() - previous.at < 5 * 60000) return previous.data;
     let data;
@@ -638,9 +644,10 @@ class LibraryCacheManager {
         song,
       ])
     );
-    mapTrackPlayableStatus(fresh.songs, data.privileges || []).forEach(song =>
-      details.set(String(song.id), song)
-    );
+    (data.fromPage
+      ? fresh.songs
+      : mapTrackPlayableStatus(fresh.songs, data.privileges || [])
+    ).forEach(song => details.set(String(song.id), song));
     const imageUrls = new Set(
       [
         fresh.cover || target.cover,
@@ -858,7 +865,13 @@ class LibraryCacheManager {
     if (response?.code !== 200)
       throw new Error(response?.message || '音乐接口请求失败');
     const source = response?.data?.[0];
-    if (!source?.url || source.freeTrialInfo) return false;
+    if (!source?.url || source.freeTrialInfo) {
+      if (this.separate)
+        this.sourceIssue = source?.freeTrialInfo
+          ? '下载账号仅能试听'
+          : '下载账号未取得音源（' + (source?.code || '无地址') + '）';
+      return false;
+    }
     this.stage = '下载音乐';
     this.updateDownload(0, Number(source.size) || 0);
     await cacheTrackSource(
@@ -976,7 +989,8 @@ class LibraryCacheManager {
     } else {
       data.playlist.tracks = merged.filter(song => !song.archiveStatus);
       data.playlist.archivedTracks = merged.filter(song => song.archiveStatus);
-      await savePlaylistSnapshot(target.id, data, this.scope);
+      if (!data.fromPage)
+        await savePlaylistSnapshot(target.id, data, this.scope);
     }
     let images = 0,
       cached = 0,
@@ -996,14 +1010,23 @@ class LibraryCacheManager {
     const save = async () => {
       this.guard();
       if (target.type === 'album') await cacheAlbum(target.id, data);
-      else await savePlaylistSnapshot(target.id, data, this.scope);
+      else if (!data.fromPage)
+        await savePlaylistSnapshot(target.id, data, this.scope);
     };
     const seenPictures = new Set();
     const picture = async url => {
       if (!url || seenPictures.has(url)) return;
       seenPictures.add(url);
       this.guard();
-      const cachedImage = await this.picture(url);
+      const cachedImage = await this.picture(url).catch(error => {
+        if (
+          !this.current() ||
+          riskResponse(error) ||
+          /冷却/.test(error.message)
+        )
+          throw error;
+        return false;
+      });
       if (cachedImage) images++;
       this.currentTargetImagesDone++;
       this.imagesDone++;
@@ -1135,6 +1158,7 @@ class LibraryCacheManager {
     this.paused = false;
     this.message = '';
     this.mode = mode;
+    this.sourceIssue = '';
     this.progress = 0;
     this.total = 0;
     this.songDone = 0;
@@ -1279,6 +1303,8 @@ class LibraryCacheManager {
           await this.mark(target, error.unavailable ? 'unavailable' : 'error', {
             reason: error.message,
           });
+          if (this.separate && list.length === 1)
+            throw new Error(this.stage + '：' + error.message);
           if (!error.unavailable && ++this.errors >= 3)
             this.governor.trip(
               '连续请求失败，已暂停 20 分钟；现有缓存全部保留'
@@ -1327,6 +1353,7 @@ class LibraryCacheManager {
       this.message = list.length
         ? summary.join(' · ')
         : cacheTranslation('message.noItems', '没有待处理项目');
+      if (this.sourceIssue) this.message += ' · ' + this.sourceIssue;
       this.stage =
         this.failedItems || this.unavailableItems || this.partialItems
           ? '部分完成'

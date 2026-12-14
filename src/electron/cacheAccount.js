@@ -3,6 +3,33 @@ import http from 'http';
 
 const origin = 'https://music.163.com';
 const jar = () => session.fromPartition('persist:ypm-cache-account').cookies;
+const cookieNames = [
+  'MUSIC_U',
+  '__csrf',
+  'MUSIC_A',
+  'MUSIC_R_T',
+  'NMTID',
+  '_ntes_nuid',
+  'deviceId',
+];
+function parseSession(raw) {
+  const values = new Map();
+  for (const part of String(raw || '').split(/[;,]\s*/)) {
+    const pos = part.indexOf('=');
+    const name = part.slice(0, pos);
+    const value = part.slice(pos + 1);
+    if (cookieNames.includes(name) && value && !/\s/.test(value))
+      values.set(name, value);
+  }
+  return values;
+}
+function header(values) {
+  if (!values.has('MUSIC_U')) throw new Error('请先登录下载账号');
+  return Array.from(values, ([name, value]) => name + '=' + value).join('; ');
+}
+async function clearSession(cookies) {
+  for (const name of cookieNames) await cookies.remove(origin, name);
+}
 const routes = [
   '/album',
   '/playlist/detail',
@@ -23,7 +50,7 @@ async function call(route, params, token) {
         method: 'GET',
         path: route + '?' + query.toString(),
         headers: {
-          Cookie: token ? 'MUSIC_U=' + token : '',
+          Cookie: token || '',
         },
       },
       res => {
@@ -72,7 +99,7 @@ export default function register(win) {
       }
       if (action === 'logout') {
         activeKey = verified = '';
-        await cookies.remove(origin, 'MUSIC_U');
+        await clearSession(cookies);
         return;
       }
       if (action === 'key') {
@@ -85,26 +112,31 @@ export default function register(win) {
           throw new Error('二维码已失效');
         const result = await call('/login/qr/check', { key: activeKey }, '');
         if (result.code !== 803) return { code: result.code };
-        const token = (/(?:^|[;,]\s*)MUSIC_U=([^;,\s]+)/.exec(
-          result.cookie || ''
-        ) || [])[1];
-        const account = await profile(token, primary);
+        const values = parseSession(result.cookie);
+        const account = await profile(header(values), primary);
         if (params.key !== activeKey) throw new Error('扫码已取消');
         activeKey = verified = '';
-        await cookies.set({
-          url: origin,
-          name: 'MUSIC_U',
-          value: token,
-          secure: true,
-          httpOnly: true,
-          expirationDate: Date.now() / 1000 + 2592000,
-        });
+        await clearSession(cookies);
+        for (const [name, value] of values)
+          await cookies.set({
+            url: origin,
+            name,
+            value,
+            secure: true,
+            httpOnly: true,
+            expirationDate: Date.now() / 1000 + 2592000,
+          });
         await cookies.flushStore();
         return { code: 803, account };
       }
-      const token = (
-        (await cookies.get({ url: origin, name: 'MUSIC_U' }))[0] || {}
-      ).value;
+      const stored = await cookies.get({ url: origin });
+      const token = header(
+        new Map(
+          stored
+            .filter(item => cookieNames.includes(item.name))
+            .map(item => [item.name, item.value])
+        )
+      );
       if (action === 'profile') {
         const user = await profile(token, primary);
         verified = user.id;

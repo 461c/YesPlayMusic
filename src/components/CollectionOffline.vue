@@ -26,6 +26,7 @@
           $t('offlineCache.cacheRemaining', { count: missing.length })
         }}</button
       >
+      <button v-if="cooling && !busy" @click="releaseCooldown">解除冷却</button>
       <button v-if="active" @click="manager.stop()">{{
         $t('offlineCache.cancel')
       }}</button>
@@ -142,6 +143,7 @@ import {
   cacheTargets,
   localizeCacheText,
 } from '@/utils/libraryCache';
+import { libraryScope } from '@/utils/offlineLibrary';
 export default {
   props: {
     id: { type: [Number, String], required: true },
@@ -162,6 +164,8 @@ export default {
       requesting: false,
       online: navigator.onLine,
       generation: 0,
+      cooling: false,
+      cooldownTimer: null,
     };
   },
   computed: {
@@ -251,20 +255,43 @@ export default {
   watch: {
     id: 'read',
     busy(value) {
-      if (!value) this.read();
+      if (!value) {
+        this.read();
+        this.refreshCooldown();
+      }
     },
   },
   mounted() {
+    this.refreshCooldown();
     this.read();
     window.addEventListener('online', this.network);
     window.addEventListener('offline', this.network);
   },
   beforeDestroy() {
+    clearTimeout(this.cooldownTimer);
     this.generation++;
     window.removeEventListener('online', this.network);
     window.removeEventListener('offline', this.network);
   },
   methods: {
+    refreshCooldown() {
+      clearTimeout(this.cooldownTimer);
+      const scope = libraryScope(this.$store.state.data);
+      const ms = scope
+        ? Number(localStorage.getItem('library-cache-cooldown:' + scope)) -
+          Date.now()
+        : 0;
+      this.cooling = ms > 0;
+      if (this.cooling)
+        this.cooldownTimer = setTimeout(() => this.refreshCooldown(), ms + 50);
+    },
+    releaseCooldown() {
+      const scope = libraryScope(this.$store.state.data);
+      if (scope && !this.busy)
+        localStorage.removeItem('library-cache-cooldown:' + scope);
+      this.refreshCooldown();
+      this.message = '本地冷却已解除，可继续缓存';
+    },
     network() {
       this.online = navigator.onLine;
     },
@@ -295,12 +322,23 @@ export default {
       if (!this.target || this.busy || this.offline) return;
       this.requesting = true;
       try {
-        await this.manager.run('update', [this.target]);
+        const target = { ...this.target };
+        if (this.type === 'playlist' && this.ids.length) {
+          target.pagePlaylist = {
+            id: this.id,
+            name: this.name,
+            coverImgUrl: this.cover,
+            trackIds: this.ids.map(id => ({ id })),
+            tracks: this.tracks,
+          };
+        }
+        await this.manager.run('update', [target]);
         this.message = this.manager.message;
       } catch (e) {
         this.message = e.message;
       } finally {
         this.requesting = false;
+        this.refreshCooldown();
         this.$emit('complete');
       }
     },
