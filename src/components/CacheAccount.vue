@@ -3,6 +3,28 @@
     <h4 class="card-heading">批量缓存</h4>
     <div class="item"
       ><div class="left"
+        ><div class="title">手动缓存音质</div
+        ><div class="description"
+          >仅影响手动缓存。更改后可在歌单中重新缓存，实际音质取决于音源和下载账号权限。</div
+        ></div
+      >
+      <div class="right"
+        ><select
+          aria-label="手动缓存音质"
+          v-model="manualQuality"
+          :disabled="busy"
+        >
+          <option value="follow">跟随播放音质</option
+          ><option value="128000">标准 · 128 kbps</option
+          ><option value="192000">较高 · 192 kbps</option
+          ><option value="320000">极高 · 320 kbps</option
+          ><option value="flac">无损 · FLAC</option
+          ><option value="999000">Hi-Res</option></select
+        ></div
+      ></div
+    >
+    <div class="item"
+      ><div class="left"
         ><div class="title">下载账号</div
         ><div class="description"
           >仅用于音乐库批量缓存。日常播放和随听缓存仍使用主账号。</div
@@ -72,6 +94,19 @@ export default {
       seq: 0,
       timer: null,
     };
+  },
+  computed: {
+    manualQuality: {
+      get() {
+        return this.$store.state.settings.manualCacheQuality || 'follow';
+      },
+      set(value) {
+        this.$store.commit('updateSettings', {
+          key: 'manualCacheQuality',
+          value,
+        });
+      },
+    },
   },
   watch: {
     active(value) {

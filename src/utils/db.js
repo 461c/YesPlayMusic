@@ -260,7 +260,16 @@ export async function getCachedTrackSourceStates(ids, requestedLevel) {
     .each(track => {
       states[String(track.id)] =
         track.size &&
-        (!track.requestedLevel || track.requestedLevel === requestedLevel)
+        (track.requestedLevel ||
+          (track.bitRate >= 999000
+            ? 'hires'
+            : track.bitRate > 320000
+            ? 'lossless'
+            : track.bitRate >= 320000
+            ? 'exhigh'
+            : track.bitRate >= 192000
+            ? 'higher'
+            : 'standard')) === requestedLevel
           ? 2
           : 0;
     });

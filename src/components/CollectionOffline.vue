@@ -137,8 +137,10 @@
   </section>
 </template>
 <script>
-import { playableLibraryIds } from '@/utils/db';
+import { musicQualityLevel } from '@/utils/musicQuality';
+import { playableLibraryIds, getCachedTrackSourceStates } from '@/utils/db';
 import {
+  manualCacheQuality,
   libraryCacheManager,
   cacheTargets,
   localizeCacheText,
@@ -157,6 +159,7 @@ export default {
     return {
       manager: libraryCacheManager(this.$store),
       available: new Set(),
+      qualityStates: {},
       known: false,
       expanded: false,
       limit: 100,
@@ -169,6 +172,9 @@ export default {
     };
   },
   computed: {
+    cacheLevel() {
+      return musicQualityLevel(manualCacheQuality(this.$store.state.settings));
+    },
     supported() {
       return !!(window.YesPlayMusicAndroid || process.env.IS_ELECTRON);
     },
@@ -197,7 +203,11 @@ export default {
     },
     missing() {
       return this.known
-        ? this.ids.filter(id => !this.available.has(String(id)))
+        ? this.ids.filter(
+            id =>
+              !this.available.has(String(id)) ||
+              (process.env.IS_ELECTRON && this.qualityStates[id] !== 2)
+          )
         : [];
     },
     busy() {
@@ -253,7 +263,8 @@ export default {
     },
   },
   watch: {
-    id: 'read',
+    ids: 'read',
+    cacheLevel: 'read',
     busy(value) {
       if (!value) {
         this.read();
@@ -310,8 +321,23 @@ export default {
       this.known = false;
       this.available = new Set();
       try {
+        const states = {};
+        if (process.env.IS_ELECTRON) {
+          const tracks = this.ids;
+          for (let offset = 0; offset < tracks.length; offset += 200) {
+            if (version !== this.generation) return;
+            Object.assign(
+              states,
+              await getCachedTrackSourceStates(
+                tracks.slice(offset, offset + 200),
+                this.cacheLevel
+              )
+            );
+          }
+        }
         const ids = await playableLibraryIds();
         if (version === this.generation) {
+          this.qualityStates = states;
           this.available = ids;
           this.known = true;
         }

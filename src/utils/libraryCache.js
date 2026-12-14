@@ -209,6 +209,16 @@ const API_INTERVAL_MS = 500;
 const BUDGET_WINDOW_MS = 60000;
 const REQUESTS_PER_WINDOW = 100;
 
+export function manualCacheQuality(settings) {
+  const selected = settings.manualCacheQuality;
+  if (
+    typeof process !== 'undefined' &&
+    process.env.IS_ELECTRON &&
+    ['128000', '192000', '320000', 'flac', '999000'].includes(selected)
+  )
+    return selected;
+  return String(settings.musicQuality ?? 320000);
+}
 export function needsCacheUpdate(mark) {
   return Boolean(mark && mark.status !== 'cached');
 }
@@ -305,7 +315,7 @@ class LibraryCacheManager {
     this.marks = {};
     this.taskId = '';
     this.controller = null;
-    this.quality = store.state.settings.musicQuality;
+    this.quality = manualCacheQuality(store.state.settings);
     this.snapshots = new Map();
     this.scope = '';
     this.errors = 0;
@@ -333,7 +343,7 @@ class LibraryCacheManager {
     return (
       !this.stopped &&
       this.scope === libraryScope(this.store.state.data) &&
-      this.quality === this.store.state.settings.musicQuality &&
+      this.quality === manualCacheQuality(this.store.state.settings) &&
       !archiveMode()
     );
   }
@@ -446,6 +456,7 @@ class LibraryCacheManager {
       target: target.key,
       key: this.scope + ':' + target.key,
       checkedAt: Date.now(),
+      quality: this.quality,
     };
     Vue.set(this.marks, target.key, record);
     await db.checks.put(JSON.parse(JSON.stringify(record)));
@@ -565,7 +576,7 @@ class LibraryCacheManager {
         }
       }
     } else {
-      const quality = musicQualityLevel(this.store.state.settings.musicQuality);
+      const quality = musicQualityLevel(this.quality);
       const chunkSize = 100;
       for (let start = 0; start < ids.length; start += chunkSize) {
         const batch = ids.slice(start, start + chunkSize).map(Number);
@@ -819,8 +830,7 @@ class LibraryCacheManager {
     this.networkPending = true;
     let response;
     try {
-      const settings = this.store.state.settings;
-      const quality = settings.musicQuality ?? '320000';
+      const quality = this.quality;
       response = await this.cacheRequest({
         url: '/song/url',
         params: {
@@ -862,9 +872,7 @@ class LibraryCacheManager {
         manual: true,
         current: () => this.current(),
         expectedSize: Number(source.size) || 0,
-        requestedLevel: musicQualityLevel(
-          this.store.state.settings.musicQuality
-        ),
+        requestedLevel: musicQualityLevel(this.quality),
         signal: this.controller.signal,
         onDownloadProgress: event => {
           this.stage = this.paused ? '当前文件完成后暂停' : '下载音乐';
@@ -1211,14 +1219,18 @@ class LibraryCacheManager {
     const list =
       targets ||
       this.targets().filter(
-        target => mode === 'check' || needsCacheUpdate(this.marks[target.key])
+        target =>
+          mode === 'check' ||
+          needsCacheUpdate(this.marks[target.key]) ||
+          this.marks[target.key]?.quality !==
+            manualCacheQuality(this.store.state.settings)
       );
     this.running = true;
     this.total = list.length;
     this.stage = mode === 'check' ? '准备检查' : '准备缓存';
     this.startSpeedMonitor();
     this.errors = 0;
-    this.quality = this.store.state.settings.musicQuality;
+    this.quality = manualCacheQuality(this.store.state.settings);
     this.controller = new AbortController();
     try {
       this.separate =
