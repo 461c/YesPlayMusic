@@ -1,1 +1,0 @@
--Os -S -std=c11 -ffreestanding -fno-builtin -fno-stack-protector -fshort-wchar -mabi=ms -mno-red-zone -fpie -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-jump-tables -maccumulate-outgoing-args -Wall -Werror
