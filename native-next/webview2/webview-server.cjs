@@ -12,6 +12,17 @@ process.env.ENABLE_GENERAL_UNBLOCK = 'false';
 const apiPort = Number(process.env.YPM_API_PORT);
 const webPort = Number(process.env.YPM_STATIC_PORT);
 const readyFile = process.env.YPM_READY_FILE;
+const log = path.join(local, 'api-startup.log');
+function fail(err) {
+  const detail = String(err.stack || err);
+  try { fs.writeFileSync(log, detail); } catch {}
+  console.error(detail);
+  process.exit(1);
+}
+process.once('uncaughtException', fail);
+fs.writeFileSync(log, 'Starting API');
+const token = path.join(process.env.TMP, 'anonymous_token');
+if (!fs.existsSync(token)) fs.writeFileSync(token, '', { flag: 'wx' });
 const apiRoot = path.join(__dirname, 'node_modules', '@neteaseapireborn', 'api');
 const api = require(path.join(apiRoot, 'server'));
 const definitions = require('./ncmModDef');
@@ -99,16 +110,10 @@ async function main() {
   });
 
   site.listen(webPort, '127.0.0.1', () => {
+    fs.writeFileSync(log, 'Ready');
     fs.writeFileSync(readyFile, 'ready');
   });
-  site.on('error', err => {
-    if (readyFile) fs.rmSync(readyFile, { force: true });
-    console.error('WebView static server failed:', err.message);
-    process.exitCode = 1;
-  });
+  site.on('error', fail);
 }
 
-main().catch(err => {
-  console.error('YesPlayMusic services failed:', err.stack || err);
-  process.exitCode = 1;
-});
+main().catch(fail);
