@@ -28,6 +28,7 @@ Section "Install"
   IfSilent done
   ExecWait '"$INSTDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install'
   Exec '"$INSTDIR\YesPlayMusic.exe"'
+done:
 SectionEnd
 
 Section "Uninstall"
@@ -39,5 +40,4 @@ Section "Uninstall"
   !include "remove-files.nsh"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
-done:
 SectionEnd
