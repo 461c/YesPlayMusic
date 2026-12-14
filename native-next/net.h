@@ -65,17 +65,28 @@ static int songsFrom(Str json,Song *songs){
  if(!list)list=field(field(json,L"playlist"),L"tracks");
  if(!list)list=field(field(json,L"result"),L"tracks");
  if(!list)list=field(json,L"songs");
+ if(!list)list=field(json,L"hotSongs");
+ if(!list)list=field(field(json,L"album"),L"songs");
+ if(!list)list=field(field(json,L"data"),L"dailySongs");
+ if(!list)list=field(json,L"weekData");
+ if(!list)list=field(json,L"data");
  int count=0;
  for(Str p=first(list);p && *p=='{' && count<MAX_RESULTS;){
   Song *s=&songs[count];zero(s,sizeof *s);
+  Str row=p,inner=field(p,L"simpleSong");
+  if(!inner)inner=field(p,L"song");
+  if(!inner)inner=field(p,L"songInfo");
+  if(inner&&*inner=='{')p=inner;
   prop(p,"id",s->id);prop(p,"name",s->title);
+  if(!*s->id)prop(row,"songId",s->id);
+  if(!*s->title)prop(row,"songName",s->title);
   Str artists=field(p,L"ar");if(!artists)artists=field(p,L"artists");
   Str album=field(p,L"al");if(!album)album=field(p,L"album");
   prop(first(artists),"name",s->artist);prop(album,"name",s->album);prop(album,"picUrl",s->art);
   s->seconds=asInt(field(p,L"dt"))/1000;
   if(!s->seconds)s->seconds=asInt(field(p,L"duration"))/1000;
   if(digits(s->id)&&s->title[0])count++;
-  p=ws(skip(p));if(!p||*p!=',')break;p=ws(p+1);
+  p=ws(skip(row));if(!p||*p!=',')break;p=ws(p+1);
  }
  return count;
 }
@@ -103,17 +114,17 @@ static int encodeQuery(Str q,W *out,int cap){
  }
  *out=0;return 1;
 }
-static U request(Str host,int port,Str path,Byte *bytes,U cap){
+static U request(Str host,int port,Str path,Byte *bytes,U cap,Str cookie,int post){
  H session=WinHttpOpen(L"YesPlayMusicNext/0.2",port==443?0:1,0,0,0);
  if(!session)return 0;
  WinHttpSetTimeouts(session,3500,4500,5000,7000);
  H connect=WinHttpConnect(session,host,(W)port,0);
- H req=connect?WinHttpOpenRequest(connect,L"GET",path,0,L"https://music.163.com/",0,port==443?0x800000:0):0;
+ H req=connect?WinHttpOpenRequest(connect,post?L"POST":L"GET",path,0,L"https://music.163.com/",0,port==443?0x800000:0):0;
  U total=0,status=0,size=4;
  if(req){
   U disabled=1|2|4; // No redirects, cookies or integrated authentication.
-  WinHttpSetOption(req,63,&disabled,4);
-  if(WinHttpSendRequest(req,0,0,0,0,0,0)&&WinHttpReceiveResponse(req,0)&&
+  if(port==443 || !eq(host,L"127.0.0.1") || !cookie || !*cookie)cookie=0;
+  if(WinHttpSetOption(req,63,&disabled,4)&&WinHttpSendRequest(req,cookie,len(cookie),0,0,0,0)&&WinHttpReceiveResponse(req,0)&&
      WinHttpQueryHeaders(req,0x20000013,0,&status,&size,0)&&status==200){
    while(total<cap){
     U n=0;if(!WinHttpReadData(req,bytes+total,cap-total,&n)){total=0;break;}
@@ -138,21 +149,25 @@ static int ipv4(Str s){
  }
  return !*s;
 }
+#include "session.h"
 static void loadAPI(Str dir){
+ loadPrefs(dir);
  W path[420],port[16];put(path,dir);cat(path,L"\\settings.ini");
  GetPrivateProfileStringW(L"api",L"port",L"10754",port,LEN(port),path);
  int n=asInt(port);if(digits(port)&&n>=1024&&n<=65535)apiPort=n;
  GetPrivateProfileStringW(L"api",L"realIP",L"",apiIP,LEN(apiIP),path);
  if(!ipv4(apiIP))*apiIP=0;
 }
-enum {SEARCH=1,LIST,SONG,STREAM,LYRIC,COVER};
+#include "disk.h"
 typedef struct {
- int kind,local,n,slot,ready,attempt;
+ int kind,local,n,slot,ready,attempt,quality,limit,cancel,code,translated,offset;
+ W cookie[SESSION_LEN],other[32];
  U token;
  W query[512],path[3200],encoded[2048],host[160],url[2048];
  H payload;
 } Job;
-static void releaseJob(Job *j){if(j){dispose(j->payload);dispose(j);}}
+#include "catalog.h"
+static void releaseJob(Job *j){if(j){dispose(j->payload);wipe(j,sizeof *j);dispose(j);}}
 static void resolve(Job *j){
  int local=j->local;
  W *p=j->path;Str id=j->query;
@@ -160,22 +175,28 @@ static void resolve(Job *j){
   Str img=0;if(!mediaURL(id,j->host,LEN(j->host),&img))return;
   put(j->path,img);if(!contains(j->path,L"?"))cat(j->path,L"?param=480y480");
   j->payload=alloc(ARRAY_LIMIT);
-  if(j->payload)j->n=request(j->host,443,p,j->payload,ARRAY_LIMIT);
+  if(j->payload)j->n=request(j->host,443,p,j->payload,ARRAY_LIMIT,0,0);
   return;
  }
- if(j->kind==SEARCH){
+ if(searchType(j->kind)){
   if(!encodeQuery(id,j->encoded,LEN(j->encoded)))return;
-  put(j->path,local?L"/cloudsearch?type=1&limit=60&keywords=":L"/api/search/get/web?type=1&limit=60&offset=0&s=");
-  if(j->attempt)put(j->path,local?L"/search?limit=60&keywords=":L"/api/search/get?type=1&limit=60&offset=0&s=");
+  int type=searchType(j->kind);
+  Str base=local?(j->attempt?L"/search":L"/cloudsearch"):(j->attempt?L"/api/search/get":L"/api/search/get/web");
+  wsprintfW(p,L"%s?type=%d&limit=60&offset=%d&%s=",base,type,j->offset,local?L"keywords":L"s");
   cat(j->path,j->encoded);
+ }else if(j->kind>COVER){
+  if(!extraPath(j))return;
  }else{
   if(!digits(id)||len(id)>22)return;
   switch(j->kind){
-  case LIST:wsprintfW(p,local?L"/playlist/detail?id=%s":L"/api/playlist/detail?id=%s&n=300",id);break;
+  case LIST:
+   if(local&&!j->attempt)wsprintfW(p,L"/playlist/track/all?id=%s&limit=300&offset=%d",id,j->offset);
+   else wsprintfW(p,local?L"/playlist/detail?id=%s":L"/api/playlist/detail?id=%s&n=300",id);
+   break;
   case SONG:wsprintfW(p,local?L"/song/detail?ids=%s":L"/api/song/detail?ids=[%s]",id);break;
   case STREAM:
-   if(local)wsprintfW(p,j->attempt?L"/song/url?id=%s&br=320000":L"/song/url/v1?id=%s&level=exhigh",id);
-   else wsprintfW(p,L"/api/song/enhance/player/url?ids=[%s]&br=320000",id);
+   if(local&&!j->attempt)wsprintfW(p,L"/song/url/v1?id=%s&level=%s",id,levels[j->quality]);
+   else wsprintfW(p,local?L"/song/url?id=%s&br=%d":L"/api/song/enhance/player/url?ids=[%s]&br=%d",id,j->quality>=3?999000:j->quality==2?320000:j->quality?192000:128000);
    break;
   case LYRIC:wsprintfW(p,local?L"/lyric?id=%s":L"/api/song/lyric?id=%s&lv=-1&kv=-1&tv=-1",id);break;
   default:return;
@@ -184,14 +205,34 @@ static void resolve(Job *j){
  if(local && *apiIP){
   cat(j->path,L"&realIP=");cat(j->path,apiIP);
  }
- U cap=j->kind==LIST?4*ARRAY_LIMIT:ARRAY_LIMIT;
+ if(local){
+  W stamp[48];wsprintfW(stamp,L"&timestamp=%u",GetTickCount());cat(j->path,stamp);
+ }
+ U cap=(j->kind==LIST||j->kind==CLOUD||j->kind==BY_USER)?4*ARRAY_LIMIT:ARRAY_LIMIT;
  Byte *raw=alloc(cap);if(!raw)return;
- U n=request(local?L"127.0.0.1":L"music.163.com",local?apiPort:443,p,raw,cap);
+ U n=request(local?L"127.0.0.1":L"music.163.com",local?apiPort:443,p,raw,cap,j->cookie,j->kind>=LIKE&&j->kind!=MV_URL);
  if(!n){dispose(raw);return;}
  W *json=alloc((n+1)*2);
- if(!json){dispose(raw);return;}
- decode((char*)raw,n,json,n+1);dispose(raw);
- if(j->kind==STREAM){
+ if(!json){wipe(raw,n);dispose(raw);return;}
+ decode((char*)raw,n,json,n+1);wipe(raw,n);dispose(raw);
+ if(j->kind==MV_URL){
+  prop(field(json,L"data"),"url",j->url);
+  Str videoPath=0;
+  if(!mediaURL(j->url,j->host,LEN(j->host),&videoPath))*j->url=0;
+  if(prefix(j->url,L"http://")){
+   int k=len(j->url);
+   if(k<LEN(j->url)-1){for(int i=k;i>=4;i--)j->url[i+1]=j->url[i];j->url[4]='s';}
+   else *j->url=0;
+  }
+ }else if((j->kind>=QKEY&&j->kind<=PROFILE)||j->kind>=LIKE){
+  authResult(j,json);wipe(json,(n+1)*2);
+ }else if(j->kind==DOWNLOAD){
+  Str data=field(json,L"data");if(data&&*data=='[')data=first(data);
+  prop(data,"url",j->url);
+  Str trial=field(data,L"freeTrialInfo");
+  if(*j->url&&(!trial||prefix(trial,L"null")))
+   j->n=downloadFile(id,j->url,asInt(field(data,L"size")),j->limit,&j->cancel);
+ }else if(j->kind==STREAM){
   Str data=first(field(json,L"data"));prop(data,"url",j->url);
   Str path=0;
   if(mediaURL(j->url,j->host,LEN(j->host),&path)){
@@ -203,21 +244,23 @@ static void resolve(Job *j){
    j->n=1;
   }
  }else if(j->kind==LYRIC){
-  W *s=alloc((n+1)*2);j->payload=alloc(MAX_LRC*sizeof(Line));
+  W *s=alloc((n+1)*2);j->payload=alloc(2*MAX_LRC*sizeof(Line));
   if(s && j->payload){
    getString(field(field(json,L"lrc"),L"lyric"),s,n+1);
    j->n=parseLyrics(s,j->payload);
+   getString(field(field(json,L"tlyric"),L"lyric"),s,n+1);
+   j->translated=parseLyrics(s,(Line*)j->payload+MAX_LRC);
   }
   dispose(s);
  }else{
   j->payload=alloc(MAX_RESULTS*sizeof(Song));
-  if(j->payload)j->n=songsFrom(json,j->payload);
+  if(j->payload)j->n=collection(j->kind)?readCollection(json,j->kind,j->payload):songsFrom(json,j->payload);
  }
  dispose(json);
 }
 static U worker(H arg){
  Job *j=arg;resolve(j);
- if(!j->n && (j->kind==SEARCH || (j->local&&j->kind==STREAM))){
+ if(!j->n && (searchType(j->kind) || (j->local&&(j->kind==STREAM||(j->kind==LIST&&!j->offset))))){
   dispose(j->payload);j->payload=0;j->attempt=1;resolve(j);
  }
  int slot=j->slot;

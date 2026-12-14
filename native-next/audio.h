@@ -10,7 +10,7 @@ typedef struct {
  TimeOp seek,position,duration;
  H rates[3]; int (*state)(H,int*);
  H items[5]; H getVolume; int (*volume)(H,float);
- H other[17]; Op shutdown;
+ H videoInfo[11]; Op updateVideo; H other[5]; Op shutdown;
 } Methods;
 typedef Methods **Player;
 typedef struct { int type,hr; Player source; int state; H properties; } Event;

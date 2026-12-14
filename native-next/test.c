@@ -22,6 +22,7 @@ static int create(Str path,int play,U flags,H cb,H win,Player *out){
  assert(play && cb==&sink && path[0]);*out=&methods;state=2;return 0;
 }
 int PostMessageW(H h,U msg,Q w,L l){assert(msg==0x8001 && w==generation && l==1);ends++;return 1;}
+U GetFileAttributesW(Str path){return ~0u;}
 int InvalidateRect(H h,Rect *r,int b){return 1;}
 U GetTickCount(void){return 100;}
 int CompareStringOrdinal(Str a,int n,Str b,int m,int ignore){return eq(a,b)?2:0;}

@@ -6,10 +6,6 @@ static U syncSize(const Byte *p){
  if((p[0]|p[1]|p[2]|p[3])&128)return ~0u;
  return (p[0]<<21)|(p[1]<<14)|(p[2]<<7)|p[3];
 }
-static int isTag(const Byte *p,const char *id){
- for(int i=0;id[i];i++)if(p[i]!=(Byte)id[i])return 0;
- return 1;
-}
 static void readTextFrame(const Byte *p,int n,W *out,int cap){
  if(n<2||n>8192)return;
  int encoding=*p++,j=0;n--;

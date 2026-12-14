@@ -1,4 +1,4 @@
-enum {HOME,LIBRARY,FAVORITES,HISTORY,QUEUE,RESULTS,WORDS,OPTIONS};
+enum {HOME,LIBRARY,FAVORITES,HISTORY,QUEUE,RESULTS,WORDS,OPTIONS,ACCOUNT,OFFLINE};
 enum {LOOP,ONE,RANDOM};
 typedef struct {
  U magic,version;
@@ -75,6 +75,7 @@ static void rebuild(void){
  else if(view==QUEUE)viewCount=st.qlen;
  else for(int i=0;i<st.count;i++){
   Track *t=&lib[i];Song *s=&t->song;
+  if(view==OFFLINE&&(!isOnline(i)||!cached(s->id)))continue;
   if(view==FAVORITES&&!t->liked)continue;
   if((view==HISTORY||view==HOME)&&!t->recent)continue;
   if(view==LIBRARY&&*keyword&&!contains(s->title,keyword)&&!contains(s->artist,keyword)&&!contains(s->album,keyword))continue;

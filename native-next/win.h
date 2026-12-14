@@ -77,3 +77,15 @@ int GdipSetSmoothingMode(H,int);int GdipCreatePen1(U,float,int,H*);int GdipDelet
 int GdipSetPenStartCap(H,int);int GdipSetPenEndCap(H,int);
 int GdipDrawLineI(H,H,int,int,int,int);int GdipDrawEllipseI(H,H,int,int,int,int);
 U GetPrivateProfileStringW(Str,Str,Str,W*,U,Str);
+typedef struct {
+ U flags,type; W *target,*comment; U stamp[2],size; Byte *blob;
+ U persist,attributes; H attr; W *alias,*user;
+} Credential;
+int CredWriteW(Credential*,U);int CredReadW(Str,U,U,Credential**);void CredFree(H);int CredDeleteW(Str,U,U);
+int CryptStringToBinaryW(Str,U,U,Byte*,U*,U*,U*);
+int DeleteFileW(Str);int WritePrivateProfileStringW(Str,Str,Str,Str);
+int GetSaveFileNameW(Open*); H ShellExecuteW(H,Str,Str,Str,Str,int);
+int RegisterHotKey(H,int,U,U);int UnregisterHotKey(H,int);
+int SetLayeredWindowAttributes(H,U,Byte,U);
+W *GetCommandLineW(void); W **CommandLineToArgvW(Str,int*); H LocalFree(H);
+H CreateMutexW(H,int,Str);

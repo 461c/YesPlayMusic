@@ -1,22 +1,51 @@
-# YesPlayMusic Next · Windows 预览版 0.2
+# YesPlayMusic Next 0.3 · Windows x64 预览版
 
-[下载 64 位便携版](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-x64.exe) · [校验值与界面预览](https://github.com/461c/YesPlayMusic/tree/Win64-Next) · [本地播放 MVP](https://github.com/461c/YesPlayMusic/tree/8a4582d7fde798973040547e624812da544fb198)
+[带可选 API 启动器的 ZIP](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-Win64.zip) · [独立 EXE](https://github.com/461c/YesPlayMusic/raw/refs/heads/Win64-Next/YesPlayMusic-Next-x64.exe) · [校验信息和预览](https://github.com/461c/YesPlayMusic/tree/Win64-Next) · [回退至 0.2](https://github.com/461c/YesPlayMusic/raw/83575be32ca6c14efcd1ac8dd12cc8682df8134e/YesPlayMusic-Next-x64.exe)
 
-使用 C、Win32 和 Windows Media Foundation 的实验分支。双击 EXE 即可启动，无需安装 Electron、Node.js 或 WebView。Windows 10/11 x64 需要媒体功能组件。文件格式和播放能力取决于系统解码器。EXE 未签名，尚未在 Windows 实机和真实网易云服务上验收。
+## 第一次启动
 
-## 开始听歌
+Windows 10/11 x64 需要系统媒体组件。先退出旧播放器，包括系统托盘中的实例。解压后运行 YesPlayMusic-Next-x64.exe。程序继续读取 0.2 的曲库与播放进度，请在播放器关闭时备份 %LOCALAPPDATA%\YesPlayMusicNext。不会自动读取 Electron 版账号和 IndexedDB。
 
-- 在首页点击“导入文件夹”或拖入音频和文件夹。导入会更新曲库并替换当前播放队列，最多保留 5,000 首。识别“歌手 - 歌名”文件名、部分 MP3 ID3 标签、MP3 和 FLAC 内嵌封面、同目录 cover.jpg、folder.jpg、cover.png 和 front.jpg。仅在播放时解析大小受限的标签。
-- 在搜索框输入歌曲或歌手，回车进行在线搜索。也可粘贴含 id 的网易云歌曲或歌单链接，输入“歌单:3778678”或“歌曲:歌曲ID”。搜索最多 60 条，歌单读取接口返回的前 300 首，可能少于完整歌单。
-- 音乐库页面输入文字会即时筛选，按回车默认在线搜索。全局输入“本地:关键词”可直接进入本地曲库筛选。在线列表开始播放时会将该列表元数据加入曲库，不下载整首音频。
-- 点击心形保存到本机喜欢列表。右键曲目可立即播放、排到下一首、追加至队尾，或从当前队列移除非当前项。喜欢和历史不会修改网易云账号。
-- 点击封面或“词”打开歌词页。支持在线歌词、同名 LRC 及点击歌词定位。设置可切换明暗主题、查看内存、清理缺失路径和收至托盘。关闭主窗口会退出，最小化或收至托盘后继续播放。
+本地播放、公开搜索和榜单只需 EXE。需要扫码、账号曲库、下载接口或授权音质时使用以下方式之一。
 
-## 音乐源与隐私
+1. 已有兼容 API 时，确认它只监听受信任的本机地址，默认端口为 10754。无需再运行第二个服务。
+2. 没有服务时，安装 [Node.js LTS](https://nodejs.org/)，将 ZIP 完整解压至可写目录，双击 Start-API.cmd。首次会通过 npm 安装原项目使用的 @neteaseapireborn/api 4.29.7 及其依赖。启动成功后保留控制台窗口。ZIP 未内置 Node.js 和 npm 依赖。
+3. 在播放器点击“登录”，确认本地端口后用网易云手机应用扫描二维码并在手机上确认。也可在“设置 → 常规”切换音乐源。只连接你信任的本地 API。退出 API 控制台后如需免登录搜索，请切回公开接口。
 
-默认使用网易云公开接口，搜索、榜单和在线播放需要网络。服务端可能变更或限制访问，曲目可能受地区、权益和格式限制。本版未集成登录、账号同步、离线音频下载或内置的 Node.js 服务。不会导入原版 Cookie 或会员凭证。
+登录成功后可选择将会话保存到当前 Windows 用户的凭据管理器中。再次启动需手动点击“恢复登录”。“退出并忘记登录”移除本机登录记录，不撤销其他设备的授权。二维码、登录会话和在线服务依赖上游接口。请勿在他人电脑上保存登录。不同账号共用本机曲库、最近播放和离线目录，退出账号不会清空这些本地数据。
 
-若已有兼容网易云 API，可在设置中切换到本地 API，默认连接 127.0.0.1:10754。可在 %LOCALAPPDATA%\\YesPlayMusicNext\\settings.ini 中配置回环端口和可选 realIP，重启后生效。realIP 仅传给本地 API，空值时省略。在线音频和封面仍从网易云域名加载。
+## 音乐与账号
+
+- 顶部搜索框回车搜索歌曲。“发现”可选择歌手、专辑、用户、歌单或 MV，先输入关键词再选类型。也可粘贴含 id 的网易云链接，或输入“歌单:3778678”“用户:数字ID”“本地:关键词”。搜索每页 60 项，本地 API 歌单每页最多 300 首。
+- 歌手和专辑搜索打开对应的歌曲列表。“更多”提供专辑、相似歌手、MV、收藏等入口。MV 使用本地 API 获取播放地址，失效时转网易云页面。原生 MV 窗口支持空格、方向键和 Esc。
+- 账号页可访问我的歌单、每日推荐、私人 FM、云盘歌曲、听歌排行、收藏及签到。输入新歌单名称后在账号页点击“新建歌单”，创建私密歌单。歌单管理在“更多”和歌曲右键菜单中，操作前会提示确认。
+- 心形按钮始终修改本机喜欢。云端喜欢、加入歌单和移除歌曲在右键菜单中。听歌记录上报默认关闭。账号页的本机关注支持保存公开用户、备注和排序，打开用户歌单后通过“更多”添加。
+- 云端功能依赖账号、曲目权限、接口可用性及服务端返回。不会赋予会员权益或保证无损音质可用。云盘仅浏览与播放，不上传或删除云盘文件。
+
+## 本地与离线
+
+拖入文件或文件夹，或在音乐库导入。支持传入本地绝对路径启动。最多 5,000 首。播放时识别常见 MP3 标签、MP3/FLAC 内嵌封面及同目录 cover.jpg、folder.jpg、cover.png、front.jpg。曲库管理或播放队列管理可导入、导出 UTF-8 M3U8。列表中使用本地绝对路径和网易云歌曲 ID 链接，不写入临时播放 URL。
+
+切换到本地 API 后右键“离线保存”，或使用列表菜单批量保存。仅保存下载接口允许的曲目，试听、缺少有效大小、文件不完整或格式不支持时会失败。逐首分块写入，单首上限 512 MiB，默认目录限额 2 GiB，达到限额不会自动删除已保存歌曲。自动离线保存默认关闭。播放时优先读取离线文件，可用右键移除。已取得的歌词和译文会在播放离线曲目时尝试保留。开启离线模式会阻止新的服务请求，已开始的网络操作可能需要时间结束。
+
+使用同名 LRC 或在线歌词。点击底部封面或“词”进入同步歌词，点击歌词行跳转。设置支持音质选择、译文、字号、定时暂停、托盘、全局快捷键、离线模式和听歌记录。“发现”中还有置顶、浮动播放、桌面歌词及 Windows 应用音量设置。小窗可拖动，右键关闭，点击标志返回主窗口。
+
+| 快捷键 | 功能 |
+| --- | --- |
+| Ctrl+O / Ctrl+Shift+O | 文件 / 文件夹 |
+| Ctrl+F / Ctrl+I | 搜索 / 账号 |
+| 空格 / Page Up / Page Down | 播放暂停 / 上一首 / 下一首 |
+| 左右键 / 上下键 | 前后 5 秒 / 音量 |
+| Ctrl+D / Ctrl+L / Ctrl+T | 喜欢 / 歌词 / 主题 |
+| Ctrl+B / Ctrl+J | 浮动播放器 / 桌面歌词 |
+| Ctrl+M / Ctrl+Shift+M | 托盘 / 内存快照 |
+| Ctrl+Alt+空格或左右键 | 可选的全局播放、切歌快捷键 |
+
+编辑搜索框时先按 Esc。内存快照仅统计原生进程，可选 Node.js 服务另计。
+
+## 可选接口配置
+
+在 %LOCALAPPDATA%\YesPlayMusicNext\settings.ini 的 api 节配置已有本地服务。重启生效。realIP 留空时不指定，仅发送给回环 API。配套脚本固定监听 127.0.0.1:10754。
 
 ```ini
 [api]
@@ -24,36 +53,12 @@ port=10754
 realIP=
 ```
 
-曲库、最近播放、喜欢、队列、音量、主题和播放进度保存在同目录 library.v2 中，包含本地文件路径。请避免同时打开多个实例。重新打开默认暂停，点击播放后恢复位置。不会改写原版文件或缓存。
+## 开发与验证
 
-## 快捷键
+源码在 native-next 目录，沿用 0.2 的 Win32、GDI、Media Foundation 和 WinHTTP。Linux x64 交叉构建使用 GCC 14、libLLVM 19、GNU binutils 2.44（i386pep）、Python 3 和 Node.js。进入 native-next 运行 sh check.sh，随后运行 python3 package.py 生成 ZIP。根目录旧 Electron 应用不参与构建。
 
-| 按键 | 操作 |
-| --- | --- |
-| Ctrl+O / Ctrl+Shift+O | 文件 / 文件夹 |
-| Ctrl+F / Esc | 搜索 / 退出输入或返回 |
-| 空格 / Page Up / Page Down | 播放暂停 / 上一首 / 下一首 |
-| 左右键 / 上下键 | 前后 5 秒 / 音量 |
-| Ctrl+D / Ctrl+L / Ctrl+T | 喜欢 / 歌词 / 主题 |
-| Ctrl+M / Ctrl+Shift+M | 托盘 / 内存快照 |
+原生及网络测试使用模拟数据，不访问真实账号或发起真实歌单操作。包括播放状态、媒体标签、LRC、搜索、歌单、账号、会话隔离、离线文件完整性、曲库恢复及 PE 符号检查。本版未签名，尚未在 Windows 实机验证新版功能、线上服务和内存占用。0.2 的测试结果不能替代 0.3 实测。
 
-焦点在搜索框时先按 Esc。使用 Windows 媒体键时，系统需将媒体命令路由至本窗口。
+## 当前边界
 
-## 构建与验证
-
-源码在 native-next 目录。根目录旧版 Electron 工程仅供迁移参考，不参与原生版构建。
-
-在 Linux x86-64 环境使用 GCC 14、libLLVM 19、支持 i386pep 的 GNU binutils 2.44 和 Python 3 运行以下命令。
-
-```sh
-cd native-next
-sh check.sh
-```
-
-测试使用模拟的音频、数据和文件接口，覆盖播放状态、JSON、LRC、封面格式、筛选和持久化。交叉构建使用 GCC 的 Microsoft x64 ABI、LLVM 汇编和 GNU ld 链接。脚本检查 GUI 子系统和导入符号。常规 MinGW-w64 构建可在 MSYS2 x64 终端中使用以下命令。
-
-```sh
-gcc -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -mwindows -Wl,-e,start -s main.c -o YesPlayMusic-Next-x64.exe -lcomdlg32 -lshell32 -lshlwapi -lole32 -lgdi32 -lgdiplus -luser32 -lkernel32 -ldwmapi -lwinhttp
-```
-
-Windows 实机验收建议用本地 MP3 和已知可播放的线上曲目分别验证。对照冷启动、连续切换 30 首和托盘播放五分钟后的内存快照，区分工作集与专用提交量。峰值工作集不会随资源释放下降。
+这是原生分支的预览版。尚未迁移原版全部功能，包括手机及邮箱密码登录、历史 Electron 数据自动迁移、跨设备设置同步、第三方替代音源、Last.fm、Discord、完整社交动态、多语言与自定义 CSS。原生 UI 的布局与旧版有差异。

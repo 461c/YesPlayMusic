@@ -1,0 +1,6 @@
+{
+  "name": "yesplaymusic-next-local-api",
+  "version": "0.3.0",
+  "private": true,
+  "dependencies": { "@neteaseapireborn/api": "4.29.7" }
+}

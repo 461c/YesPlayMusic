@@ -18,8 +18,8 @@ static void theme(void){
  editBrush=CreateSolidBrush(panel);
 }
 static void layout(void){
- bar=height-92;searchW=clamp(width-730,270);searchW=max(searchW,142);
- searchX=width-96-searchW;
+ bar=height-92;searchW=clamp(width-786,254);searchW=max(searchW,140);
+ searchX=width-166-searchW;
  visible=max(1,(bar-208)/49);
  if(windowEdit){
   MoveWindow(windowEdit,px(searchX+37),px(29),px(searchW-69),px(24),1);
@@ -97,15 +97,18 @@ static void logo(int x,int y){
  fill(x,y,32,32,10,BLUE);
  for(int i=0;i<4;i++){int a=(int[]){9,20,15,7}[i];fill(x+7+5*i,y+16-a/2,3,a,2,WHITE);}
 }
+#include "panels.h"
 static void header(void){
  logo(36,24);text(79,16,152,47,L"YesPlayMusic",8,ink,0);hit(A_HOME,32,16,190,45);
  Str tabs[]={L"首页",L"音乐库",L"我喜欢",L"最近播放"};
- int w=min(97,(searchX-228)/4);
+ int w=min(86,(searchX-220)/5);
  for(int i=0;i<4;i++){
   int x=215+i*w,hot=hit(A_HOME+i,x,21,w,39);
   if(view==i||hot)fill(x+3,21,w-6,38,10,view==i?tint:panel);
   text(x,20,w,39,tabs[i],2,view==i?accent:ink,1);
  }
+ button(AC_DISCOVER,219+4*w,21,w-6,38,L"发现",0);
+ button(AC_ACCOUNT,width-156,21,70,38,*userId?L"我的":L"登录",view==ACCOUNT);
  fill(searchX,21,searchW,38,12,panel);
  text(searchX,21,38,38,L"\xe721",7,mutedText,1);hit(A_FIND,searchX,21,searchW,38);
  if(*keyword)icon(A_CLEAR,searchX+searchW-34,24,31,L"\xe711",mutedText);
@@ -163,39 +166,49 @@ static void timeLabel(int x,int y,int sec,U c){
  wsprintfW(label,L"%02d:%02d",sec/60,sec%60);text(x,y,54,24,label,0,c,1);
 }
 static void listPage(void){
- Str names[]={L"",L"音乐库",L"我喜欢的音乐",L"最近播放",L"播放队列",L"搜索结果"};
- text(40,88,240,51,names[view],5,ink,0);
- if(view==RESULTS)text(220,98,width-580,33,lastSearch,2,mutedText,0);
+ Str names[]={L"",L"音乐库",L"我喜欢的音乐",L"最近播放",L"播放队列",L"搜索结果",L"",L"",L"",L"离线音乐"};
+ text(40,88,215,51,view==RESULTS?(picking?L"选择歌单":titleFor(resultKind)):names[view],5,ink,0);
+ if(view==RESULTS){
+  text(246,98,width-670,33,lastSearch,2,mutedText,0);
+  button(AC_MORE,width-376,96,97,37,L"更多",0);
+ }
+ if(view==QUEUE||view==OFFLINE)button(AC_FILE,width-376,96,97,37,L"管理",0);
  if(view==LIBRARY){
-  button(A_LIBRARY_SEARCH,220,96,118,37,L"筛选本地",0);
+  button(AC_FILE,205,96,116,37,L"曲库管理",0);
   button(A_FOLDER,width-392,96,115,37,L"导入文件夹",0);
  }
  if(view==HISTORY)button(A_CLEARHISTORY,width-394,96,120,37,L"清空记录",0);
- if(viewCount){button(A_PLAYALL,width-263,96,114,37,L"播放全部",1);button(A_SHUFFLE,width-137,96,97,37,L"随机播放",0);}
+ if(isCards()){
+  button(AC_DISCOVER,width-264,96,100,37,L"发现",0);button(AC_ACCOUNT,width-153,96,112,37,L"账号曲库",0);
+ }else if(viewCount){button(A_PLAYALL,width-263,96,114,37,L"播放全部",1);button(A_SHUFFLE,width-137,96,97,37,L"随机播放",0);}
  else if(view==LIBRARY)button(A_OPEN,width-170,96,130,37,L"打开音乐",1);
- wsprintfW(label,L"共 %d 首",viewCount);text(43,139,120,24,label,1,mutedText,0);
+ wsprintfW(label,isCards()?L"共 %d 项":L"共 %d 首",viewCount);text(43,139,120,24,label,1,mutedText,0);
  if(view==LIBRARY&&*keyword)text(160,139,width-320,24,keyword,1,accent,0);
- text(width-283,139,243,24,L"右键歌曲可管理播放队列",0,mutedText,2);
- if(view==RESULTS)text(160,139,width-260,24,st.local?L"本地兼容 API":L"网易云音乐  ·  公开接口",1,mutedText,0);
+ if(view==RESULTS&&(searchType(resultKind)||(resultKind==LIST&&st.local))){
+  if(pageOffset)button(AC_PREV,width-246,138,90,29,L"上一页",0);
+  if(viewCount>=(resultKind==LIST?300:60))button(AC_NEXT,width-140,138,90,29,L"下一页",0);
+ }else text(width-283,139,243,24,isCards()?L"点击打开详情":L"右键歌曲可管理播放队列",0,mutedText,2);
+ if(view==RESULTS)text(160,139,width-440,24,st.local?L"本地兼容 API":L"网易云音乐  ·  公开接口",1,mutedText,0);
  int artist=width*44/100,album=width*64/100;
  if(!viewCount){
   text(48,bar/2-10,width-96,46,view==RESULTS?statusText:view==LIBRARY?L"拖入音乐文件或文件夹，建立你的音乐库":L"这里还没有歌曲",3,mutedText,1);
   if(!searching)button(view==RESULTS?A_PREFS:A_OPEN,width/2-69,bar/2+56,138,40,view==RESULTS?L"音乐源设置":L"打开音乐",1);
   return;
  }
- text(44,173,45,26,L"#",0,mutedText,1);text(99,173,165,26,L"歌曲",0,mutedText,0);
- text(artist,173,130,26,L"歌手",0,mutedText,0);text(album,173,130,26,L"专辑",0,mutedText,0);
- text(width-159,173,55,26,L"时长",0,mutedText,1);
+ text(44,173,45,26,L"#",0,mutedText,1);text(99,173,165,26,isCards()?L"名称":L"歌曲",0,mutedText,0);
+ text(artist,173,130,26,isCards()?L"作者":L"歌手",0,mutedText,0);text(album,173,130,26,isCards()?L"内容":L"专辑",0,mutedText,0);
+ if(!isCards())text(width-159,173,55,26,L"时长",0,mutedText,1);
  fill(40,201,width-80,1,0,rule);
  for(int i=0;i<visible&&top+i<viewCount;i++){
   int n=top+i,y=207+i*49,index=rowIndex(n);Song *s=rowSong(n);
-  int on=active()&&index==st.now,over=hit(A_ROW+i,34,y,width-68,47);
+  int on=!isCards()&&active()&&index==st.now,over=hit(A_ROW+i,34,y,width-68,47);
   if(on||over)fill(34,y,width-68,47,9,on?tint:hoverColor);
   if(on)text(44,y,45,47,L"\xe995",7,accent,1);
   else{wsprintfW(label,L"%02d",n+1);text(44,y,45,47,label,1,mutedText,1);}
   text(99,y,artist-123,47,s->title,2,on?accent:ink,0);
   text(artist,y,album-artist-23,47,s->artist,1,mutedText,0);
   text(album,y,width-album-177,47,s->album,1,mutedText,0);
+  if(isCards()){text(width-117,y,66,47,L"打开  ›",1,accent,1);continue;}
   if(s->seconds)timeLabel(width-159,y+12,s->seconds,mutedText);
   else text(width-159,y,54,47,L"—",0,mutedText,1);
   int liked=index>=0 && lib[index].liked;
@@ -209,6 +222,8 @@ static void listPage(void){
 static void wordsPage(void){
  int side=width*46/100,sz=min(side-116,bar-226),x=(side-sz)/2,y=(bar-sz-70)/2;
  icon(A_BACK,30,22,42,L"\xe70d",ink);
+ button(AC_TRANSLATE,width-268,16,92,34,translate?L"隐藏翻译":L"显示翻译",0);
+ button(AC_LYRICS,width-157,16,124,34,L"桌面歌词",0);
  picture(x,y,sz,sz,20,-2);
  text(x,y+sz+22,sz,34,active()?now()->title:L"暂无歌曲",4,ink,1);
  text(x,y+sz+61,sz,26,active()?now()->artist:L"选择一首音乐开始播放",2,mutedText,1);
@@ -220,10 +235,13 @@ static void wordsPage(void){
  }
  for(int d=-5;d<=5;d++){
   int i=max(0,currentLine)+d,row=center+d*62;
-  if(i<0||i>=lineCount||row<14||row+56>bar)continue;
+  if(i<0||i>=lineCount||row<56||row+56>bar)continue;
   int over=hit(A_LINE+d+6,side-10,row,width-side-28,54);
   if(over)fill(side-10,row,width-side-28,54,12,panel);
-  text(side,row,width-side-48,54,lines[i].text,i==currentLine?5:3,i==currentLine?accent:mutedText,0);
+  int t=translate?lineAt(translated,translations,lines[i].ms+120):-1;
+  int show=t>=0&&translated[t].ms>=lines[i].ms-120;
+  text(side,row,width-side-48,show?35:54,lines[i].text,i==currentLine?3+lyricSize:3,i==currentLine?accent:mutedText,0);
+  if(show)text(side,row+34,width-side-48,22,translated[t].text,1,mutedText,0);
  }
 }
 static void settingsPage(void){
@@ -236,6 +254,10 @@ static void settingsPage(void){
  Str labels[]={st.dark?L"深色":L"浅色",st.local?L"本地 API":L"公开接口",L"打开音乐",L"查看详情",L"收至托盘",L"清理失效项"};
  int ids[]={A_THEME,A_API,A_OPEN,A_DIAG,A_TRAY,A_CLEAN};
  int step=min(76,(bar-170)/6);
+ button(AC_GENERAL,x+367,95,115,37,L"常规",settingsTab==0);
+ button(AC_PLAYBACK,x+495,95,115,37,L"播放",settingsTab==1);
+ button(AC_ADVANCED,x+623,95,134,37,L"离线与记录",settingsTab==2);
+ if(settingsTab){extraSettings(x,step);return;}
  for(int i=0;i<6;i++){
   int y=153+i*step;
   fill(x,y,760,1,0,rule);
@@ -280,12 +302,13 @@ static void controls(void){
  fill(volX+volume*88/100-5,bar+41,10,10,-1,accent);
  if(hit(A_WORDS,width-91,bar+26,46,40)||view==WORDS)fill(width-91,bar+26,46,40,9,tint);
  text(width-91,bar+26,46,40,L"词",3,view==WORDS?accent:ink,1);
+ if(downloads){wsprintfW(label,L"保存中  %d / %d",dlHead,downloads);text(width-256,bar+64,170,20,label,0,accent,1);}
 }
 static void draw(int barOnly){
  if(!barOnly){
   hits=0;fill(0,0,width,height,0,bg);
   if(view!=WORDS)header();
-  if(view==HOME)home();else if(view==WORDS)wordsPage();else if(view==OPTIONS)settingsPage();else listPage();
+  if(view==HOME)home();else if(view==ACCOUNT)accountPage();else if(view==WORDS)wordsPage();else if(view==OPTIONS)settingsPage();else listPage();
   if(*notice){
    int w=min(width-48,len(notice)*15+56);
    fill((width-w)/2,bar-59,w,41,12,0x352b26);

@@ -11,3 +11,7 @@ imports.def
 /ui.png
 /needs
 /got
+/network-test
+/node_modules/
+/package-lock.json
+/YesPlayMusic-Next-Win64.zip

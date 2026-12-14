@@ -106,3 +106,7 @@ static int lineAt(Line *lines,int count,int ms){
  int a=0,b=count;while(a<b){int mid=(a+b)/2;if(lines[mid].ms<=ms)a=mid+1;else b=mid;}
  return a-1;
 }
+static int isTag(const Byte *p,const char *id){
+ for(int i=0;id[i];i++)if(p[i]!=(Byte)id[i])return 0;
+ return 1;
+}

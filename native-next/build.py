@@ -5,16 +5,18 @@ run('gcc',*pathlib.Path('flags').read_text().split(),'main.c')
 run('python3','asm.py')
 libs=[]
 for dll,funcs in {
+ 'advapi32':'CredWriteW CredReadW CredFree CredDeleteW',
+ 'crypt32':'CryptStringToBinaryW',
  'winhttp':'WinHttpOpen WinHttpConnect WinHttpOpenRequest WinHttpSetTimeouts WinHttpSendRequest WinHttpReceiveResponse WinHttpReadData WinHttpCloseHandle WinHttpQueryHeaders WinHttpSetOption',
  'dwmapi':'DwmSetWindowAttribute',
  'shlwapi':'SHCreateMemStream',
  'gdiplus':'GdipSetSmoothingMode GdipCreatePen1 GdipDeletePen GdipSetPenStartCap GdipSetPenEndCap GdipDrawLineI GdipDrawEllipseI GdiplusStartup GdiplusShutdown GdipLoadImageFromStream GdipDisposeImage GdipGetImageWidth GdipGetImageHeight GdipCreateFromHDC GdipDeleteGraphics GdipDrawImageRectI GdipSetInterpolationMode',
- 'kernel32':'GetPrivateProfileStringW GetLastError CreateFileW CloseHandle ReadFile WriteFile GetFileAttributesW CreateDirectoryW MoveFileExW GetTickCount FindFirstFileW FindNextFileW FindClose CreateThread GetProcessHeap HeapAlloc HeapFree MultiByteToWideChar WideCharToMultiByte CompareStringOrdinal FindStringOrdinal GetCurrentProcess K32GetProcessMemoryInfo GetModuleHandleW ExitProcess LoadLibraryExW GetProcAddress lstrlenW lstrcpynW',
+ 'kernel32':'GetCommandLineW LocalFree CreateMutexW DeleteFileW WritePrivateProfileStringW GetPrivateProfileStringW GetLastError CreateFileW CloseHandle ReadFile WriteFile GetFileAttributesW CreateDirectoryW MoveFileExW GetTickCount FindFirstFileW FindNextFileW FindClose CreateThread GetProcessHeap HeapAlloc HeapFree MultiByteToWideChar WideCharToMultiByte CompareStringOrdinal FindStringOrdinal GetCurrentProcess K32GetProcessMemoryInfo GetModuleHandleW ExitProcess LoadLibraryExW GetProcAddress lstrlenW lstrcpynW',
  'ole32':'CoTaskMemFree CoInitializeEx CoUninitialize',
- 'comdlg32':'GetOpenFileNameW',
- 'shell32':'SHGetFolderPathW SHBrowseForFolderW SHGetPathFromIDListW Shell_NotifyIconW DragAcceptFiles DragQueryFileW DragFinish',
+ 'comdlg32':'GetSaveFileNameW GetOpenFileNameW',
+ 'shell32':'CommandLineToArgvW ShellExecuteW SHGetFolderPathW SHBrowseForFolderW SHGetPathFromIDListW Shell_NotifyIconW DragAcceptFiles DragQueryFileW DragFinish',
  'gdi32':'SetBkColor StretchDIBits SetStretchBltMode CreateRoundRectRgn SelectClipRgn CreateCompatibleDC CreateCompatibleBitmap SelectObject GetStockObject DeleteObject DeleteDC BitBlt GetDeviceCaps SetViewportOrgEx CreateSolidBrush SetTextColor SetBkMode CreateFontW RoundRect Ellipse Polygon',
- 'user32':'GetFocus SetFocus GetKeyState SetWindowTextW GetWindowTextW SendMessageW GetSystemMetrics MoveWindow IsIconic DestroyWindow GetCursorPos ScreenToClient SetCursor CreatePopupMenu AppendMenuW TrackPopupMenu DestroyMenu SetForegroundWindow SetWindowPos GetWindowRect CreateIcon DestroyIcon SetProcessDPIAware RegisterClassW LoadCursorW LoadIconW CreateWindowExW ShowWindow GetMessageW DispatchMessageW TranslateMessage DefWindowProcW PostQuitMessage PostMessageW InvalidateRect BeginPaint EndPaint GetClientRect AdjustWindowRect MessageBoxW GetDC ReleaseDC SetTimer DrawTextW FillRect wsprintfW SetCapture ReleaseCapture'
+ 'user32':'RegisterHotKey UnregisterHotKey SetLayeredWindowAttributes GetFocus SetFocus GetKeyState SetWindowTextW GetWindowTextW SendMessageW GetSystemMetrics MoveWindow IsIconic DestroyWindow GetCursorPos ScreenToClient SetCursor CreatePopupMenu AppendMenuW TrackPopupMenu DestroyMenu SetForegroundWindow SetWindowPos GetWindowRect CreateIcon DestroyIcon SetProcessDPIAware RegisterClassW LoadCursorW LoadIconW CreateWindowExW ShowWindow GetMessageW DispatchMessageW TranslateMessage DefWindowProcW PostQuitMessage PostMessageW InvalidateRect BeginPaint EndPaint GetClientRect AdjustWindowRect MessageBoxW GetDC ReleaseDC SetTimer DrawTextW FillRect wsprintfW SetCapture ReleaseCapture'
 }.items():
  lib=dll+'.a'
  pathlib.Path('imports.def').write_text('LIBRARY '+dll+'.dll\nEXPORTS\n'+'\n'.join(funcs.split())+'\n')
