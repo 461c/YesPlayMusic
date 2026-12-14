@@ -36,9 +36,10 @@
         ></div>
         <div
           ref="currentGradientLayer"
+          :key="background"
           class="gradient-layer current"
           :class="{
-            'fade-in': !gradientTransitionActive,
+            'fade-in': gradientTransitionBusy && !gradientTransitionActive,
           }"
           :style="{ background }"
         ></div>

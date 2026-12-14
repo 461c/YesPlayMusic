@@ -514,11 +514,28 @@ class LibraryCacheManager {
   async snapshot(target) {
     const previous = this.snapshots.get(target.key);
     if (previous && Date.now() - previous.at < 5 * 60000) return previous.data;
-    const data = await this.api(
-      target.type === 'album' ? '/album' : '/playlist/detail',
-      { id: target.id, n: 50, s: 0 }
-    );
-    manifest(target, data);
+    let data;
+    try {
+      data = await this.api(
+        target.type === 'album' ? '/album' : '/playlist/detail',
+        { id: target.id, n: 50, s: 0 }
+      );
+      manifest(target, data);
+    } catch (error) {
+      if (
+        !this.separate ||
+        target.type !== 'playlist' ||
+        this.mode === 'check' ||
+        !error.unavailable
+      )
+        throw error;
+      data = await getCachedPlaylist(target.id, this.scope);
+      this.guard();
+      if (!data?.playlist?.trackIds?.length)
+        throw new Error(
+          '下载账号无法读取歌单，请先在音乐库打开歌单以保存曲目清单'
+        );
+    }
     this.snapshots.set(target.key, { at: Date.now(), data });
     return data;
   }
@@ -795,15 +812,42 @@ class LibraryCacheManager {
     this.networkPending = true;
     let response;
     try {
-      response = await this.cacheRequest({
-        url: '/song/url/v1',
-        params: {
-          id: track.id,
-          level: musicQualityLevel(this.store.state.settings.musicQuality),
-        },
-        signal: this.controller.signal,
-        skipAuthRedirect: true,
-      });
+      const settings = this.store.state.settings;
+      const quality = settings.musicQuality ?? '320000';
+      const fetchSource = legacy =>
+        this.cacheRequest({
+          url: legacy ? '/song/url' : '/song/url/v1',
+          params: {
+            id: String(track.id),
+            ...(legacy
+              ? { br: quality === 'flac' ? '350000' : quality }
+              : { level: musicQualityLevel(quality) }),
+          },
+          signal: this.controller.signal,
+          skipAuthRedirect: true,
+        });
+      const legacy = settings.useSongUrlV1Api === false;
+      try {
+        response = await fetchSource(legacy);
+      } catch (error) {
+        if (
+          legacy ||
+          riskResponse(error) ||
+          riskResponse(error?.response?.data) ||
+          /下载账号|cache-account/.test(error.message)
+        )
+          throw error;
+      }
+      if (
+        !legacy &&
+        !riskResponse(response) &&
+        (!response?.data?.[0]?.url || response.data[0].freeTrialInfo)
+      ) {
+        await this.waitIfPaused();
+        await this.governor.before(() => this.current());
+        this.guard();
+        response = await fetchSource(true);
+      }
     } finally {
       this.networkPending = false;
     }
@@ -817,17 +861,25 @@ class LibraryCacheManager {
     if (!source?.url || source.freeTrialInfo) return false;
     this.stage = '下载音乐';
     this.updateDownload(0, Number(source.size) || 0);
-    await cacheTrackSource(track, source.url, source.br, 'netease', {
-      manual: true,
-      current: () => this.current(),
-      expectedSize: Number(source.size) || 0,
-      requestedLevel: musicQualityLevel(this.store.state.settings.musicQuality),
-      signal: this.controller.signal,
-      onDownloadProgress: event => {
-        this.stage = this.paused ? '当前文件完成后暂停' : '下载音乐';
-        this.updateDownload(event.loaded, event.total || source.size);
-      },
-    });
+    await cacheTrackSource(
+      track,
+      source.url.replace(/^http:/, 'https:'),
+      source.br,
+      'netease',
+      {
+        manual: true,
+        current: () => this.current(),
+        expectedSize: Number(source.size) || 0,
+        requestedLevel: musicQualityLevel(
+          this.store.state.settings.musicQuality
+        ),
+        signal: this.controller.signal,
+        onDownloadProgress: event => {
+          this.stage = this.paused ? '当前文件完成后暂停' : '下载音乐';
+          this.updateDownload(event.loaded, event.total || source.size);
+        },
+      }
+    );
     await this.waitIfPaused();
     this.stage = '写入音乐缓存';
     return true;

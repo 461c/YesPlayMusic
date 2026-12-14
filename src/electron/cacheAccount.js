@@ -11,17 +11,18 @@ const routes = [
   '/song/url',
 ];
 async function call(route, params, token) {
-  const body = JSON.stringify(params);
+  const query = new URLSearchParams();
+  for (const key of Object.keys(params))
+    if (params[key] != null) query.set(key, String(params[key]));
+  query.set('timestamp', String(Date.now()));
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
         host: '127.0.0.1',
         port: 10754,
-        method: 'POST',
-        path: route + '?timestamp=' + Date.now(),
+        method: 'GET',
+        path: route + '?' + query.toString(),
         headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(body),
           Cookie: token ? 'MUSIC_U=' + token : '',
         },
       },
@@ -43,7 +44,7 @@ async function call(route, params, token) {
     );
     req.on('error', reject);
     req.setTimeout(15000, () => req.destroy(new Error('下载接口超时')));
-    req.end(body);
+    req.end();
   });
 }
 async function profile(token, primary) {
