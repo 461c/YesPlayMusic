@@ -116,6 +116,30 @@ jobs:
           if ($nsisExit -ne 0 -or !(Test-Path $builtInstaller)) { throw "Installer build failed (NSIS exit $nsisExit)" }
           Copy-Item $builtInstaller (Join-Path $PWD 'YesPlayMusic-Setup-x64.exe') -Force
 
+      - name: Start installed Win32 host and require local API response
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'YPM 安装'
+          $setup = Start-Process .\YesPlayMusic-Setup-x64.exe -ArgumentList "/S /D=$dir" -Wait -PassThru
+          if ($setup.ExitCode) { throw 'Install failed' }
+          $app = Start-Process "$dir\YesPlayMusic.exe" -PassThru
+          $log = "$env:LOCALAPPDATA\YesPlayMusicNext\api-startup.log"
+          try {
+            for ($i=0; $i -lt 60; $i++) {
+              if ((Test-Path $log) -and (Get-Content $log -Raw) -eq 'Ready') { break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (Test-Path $log) { Get-Content $log }
+            $result = Invoke-RestMethod 'http://127.0.0.1:27232/api/ypm/settings/sync' -TimeoutSec 5
+            if ($result.code -ne 500 -or !$result.message -or $app.HasExited) { throw 'Expected signed-out API response' }
+            Write-Host "Installed API responded $($result.message)"
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+          }
+          Set-Content "$dir\keep.txt" 'unrelated'
+          Start-Process "$dir\Uninstall.exe" -ArgumentList "/S _?=$dir" -Wait
+          if ((Test-Path "$dir\YesPlayMusic.exe") -or !(Test-Path "$dir\keep.txt")) { throw 'Uninstall failed' }
+
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
