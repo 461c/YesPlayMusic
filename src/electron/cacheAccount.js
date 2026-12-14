@@ -49,10 +49,12 @@ async function call(route, params, token) {
 async function profile(token, primary) {
   if (!token) throw new Error('请先登录下载账号');
   const user = await call('/user/account', {}, token);
-  const id = String(user.account?.id || user.profile?.userId || '');
+  const id = String(
+    (user.account || {}).id || (user.profile || {}).userId || ''
+  );
   if (!id) throw new Error('下载账号已失效，请重新扫码');
   if (id === String(primary)) throw new Error('请使用与播放账号不同的下载账号');
-  return { id, name: user.profile?.nickname || id };
+  return { id, name: (user.profile || {}).nickname || id };
 }
 export default function register(win) {
   let activeKey = '',
@@ -73,7 +75,7 @@ export default function register(win) {
         return;
       }
       if (action === 'key') {
-        activeKey = (await call('/login/qr/key', {}, '')).data?.unikey;
+        activeKey = ((await call('/login/qr/key', {}, '')).data || {}).unikey;
         if (!activeKey) throw new Error('无法生成二维码');
         return activeKey;
       }
@@ -82,9 +84,9 @@ export default function register(win) {
           throw new Error('二维码已失效');
         const result = await call('/login/qr/check', { key: activeKey }, '');
         if (result.code !== 803) return { code: result.code };
-        const token = /(?:^|[;,]\s*)MUSIC_U=([^;,\s]+)/.exec(
+        const token = (/(?:^|[;,]\s*)MUSIC_U=([^;,\s]+)/.exec(
           result.cookie || ''
-        )?.[1];
+        ) || [])[1];
         const account = await profile(token, primary);
         if (params.key !== activeKey) throw new Error('扫码已取消');
         activeKey = verified = '';
@@ -99,8 +101,9 @@ export default function register(win) {
         await cookies.flushStore();
         return { code: 803, account };
       }
-      const token = (await cookies.get({ url: origin, name: 'MUSIC_U' }))[0]
-        ?.value;
+      const token = (
+        (await cookies.get({ url: origin, name: 'MUSIC_U' }))[0] || {}
+      ).value;
       if (action === 'profile') {
         const user = await profile(token, primary);
         verified = user.id;
