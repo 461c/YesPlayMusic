@@ -241,6 +241,31 @@ class Background {
     }
 
     this.window = new BrowserWindow(options);
+    if (isWindows) {
+      const win = this.window;
+      win.webContents.on('before-input-event', (event, input) => {
+        if (
+          input.type !== 'keyDown' ||
+          input.isAutoRepeat ||
+          !input.control ||
+          !input.shift ||
+          input.code !== 'KeyM'
+        )
+          return;
+        event.preventDefault();
+        const metrics = app.getAppMetrics();
+        const lines = metrics.map(({ type, pid, memory }) => {
+          const mib = Math.round(memory.workingSetSize / 1024);
+          return `${type} (PID ${pid})   ${mib} MiB`;
+        });
+        dialog.showMessageBox(win, {
+          title: 'YesPlayMusic',
+          message: '进程内存快照',
+          detail: lines.join('\n') + '\n\n工作集包含共享内存，请勿直接相加。',
+          buttons: ['关闭'],
+        });
+      });
+    }
 
     // hide menu bar on Microsoft Windows and Linux
     this.window.setMenuBarVisibility(false);

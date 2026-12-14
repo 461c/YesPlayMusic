@@ -32,9 +32,7 @@
     <Toast />
     <ModalAddTrackToPlaylist v-if="isAccountLoggedIn" />
     <ModalNewPlaylist v-if="isAccountLoggedIn" />
-    <transition v-if="enablePlayer" name="slide-up">
-      <Lyrics v-show="showLyrics" />
-    </transition>
+    <Lyrics v-if="enablePlayer" />
   </div>
 </template>
 
@@ -77,7 +75,7 @@ export default {
         ? '100px'
         : '64px';
     },
-    ...mapState(['showLyrics', 'settings', 'player', 'enableScrolling']),
+    ...mapState(['settings', 'player', 'enableScrolling']),
     isAccountLoggedIn() {
       return isAccountLoggedIn();
     },

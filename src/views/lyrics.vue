@@ -1,6 +1,7 @@
 <template>
   <transition name="slide-up">
     <div
+      v-if="showLyrics"
       class="lyrics-page"
       :class="{ 'no-lyric': noLyric }"
       :data-theme="theme"
@@ -483,7 +484,13 @@ export default {
     },
     showLyrics(show) {
       if (show) {
+        this.getCoverColor();
         this.setLyricsInterval();
+        this.$nextTick(() => {
+          const id = `line${this.highlightLyricIndex}`;
+          const line = document.getElementById(id);
+          line?.scrollIntoView({ block: 'center' });
+        });
         this.$store.commit('enableScrolling', false);
       } else {
         // 在 Electron 环境下，即使不显示歌词页面，也保持定时器运行以更新 Touch Bar
@@ -722,11 +729,12 @@ export default {
       this.player.switchShuffle();
     },
     getCoverColor() {
-      if (this.settings.lyricsBackground !== true) return;
+      if (!this.showLyrics || this.settings.lyricsBackground !== true) return;
       const track = this.currentTrack;
       const coverUrl = track?.al?.picUrl;
       if (!coverUrl) return;
       const isCurrentCover = () =>
+        this.showLyrics &&
         this.settings.lyricsBackground === true &&
         this.currentTrack?.id === track.id &&
         this.currentTrack?.al?.picUrl === coverUrl;
