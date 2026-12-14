@@ -29,67 +29,146 @@ db.version(1).stores({
   trackSources: '&id',
 });
 
+db.version(5).stores({ audioFiles: '&id, createTime' });
 let tracksCacheBytes = 0;
-
-// 等待 settings 可用
-async function waitForSettingsReady(timeoutMs = 5000) {
-  const interval = 100;
-  const maxTries = Math.ceil(timeoutMs / interval);
-  let tries = 0;
-  while (
-    (store.state == null ||
-      store.state.settings == null ||
-      store.state.settings.cacheLimit === undefined) &&
-    tries < maxTries
-  ) {
-    await new Promise(resolve => setTimeout(resolve, interval));
-    tries++;
-  }
-  return store.state && store.state.settings;
+let initialized;
+let queue = Promise.resolve();
+function serial(work) {
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
 }
-
-// 初始化现有缓存总大小，确保应用启动时能正确判断并清理超限缓存
-async function initTracksCacheBytes() {
-  if (!process.env.IS_ELECTRON) return;
-  try {
-    await waitForSettingsReady();
-    await countDBSize();
-    await deleteExcessCache();
-  } catch (err) {
-    console.debug('[debug][db.js] initTracksCacheBytes failed', err);
-  }
+function disk() {
+  const ipc = window.require('electron').ipcRenderer;
+  return {
+    fs: window.require('fs').promises,
+    path: window.require('path'),
+    ipc,
+  };
 }
-
-// 模块加载时触发初始化
-initTracksCacheBytes();
-
-async function deleteExcessCache() {
-  if (archiveMode()) return;
+let folder;
+function filePath(row) {
   if (
-    store.state.settings.cacheLimit === false ||
-    tracksCacheBytes < store.state.settings.cacheLimit * Math.pow(1024, 2)
-  ) {
-    return;
-  }
+    !/^\d+-[a-f0-9]{24}\.(mp3|flac|ogg|wav|m4a|aac|ape|wma|bin)$/.test(row.file)
+  )
+    throw new Error('无效缓存路径');
+  return disk().path.join(folder, row.file);
+}
+function extension(buf) {
+  const head = buf.toString('latin1', 0, 4);
+  if (head === 'fLaC') return 'flac';
+  if (head === 'OggS') return 'ogg';
+  if (head === 'RIFF') return 'wav';
+  if (head === 'MAC ') return 'ape';
+  if (buf.toString('ascii', 4, 8) === 'ftyp') return 'm4a';
+  if (head.startsWith('ID3')) return 'mp3';
+  if (buf[0] === 255 && (buf[1] & 224) === 224)
+    return buf[1] & 6 ? 'mp3' : 'aac';
+  if (buf.readUInt32BE(0) === 0x3026b275) return 'wma';
+  return 'bin';
+}
+async function unlink(row) {
   try {
-    const pinned = new Set(
-      JSON.parse(localStorage.getItem('preserved-audio') || '[]')
-    );
-    const delCache = await db.trackSources
-      .orderBy('createTime')
-      .filter(track => !pinned.has(String(track.id)))
-      .first();
-    if (!delCache) return;
-    await db.trackSources.delete(delCache.id);
-    tracksCacheBytes -= delCache.source.byteLength;
-    console.debug(
-      `[debug][db.js] deleteExcessCacheSucces, track: ${delCache.name}, size: ${delCache.source.byteLength}, cacheSize:${tracksCacheBytes}`
-    );
-    deleteExcessCache();
-  } catch (error) {
-    console.debug('[debug][db.js] deleteExcessCacheFailed', error);
+    await disk().fs.unlink(filePath(row));
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
   }
 }
+async function storeFile(record, options = {}) {
+  const { source, ...meta } = record;
+  const bytes = window
+    .require('buffer')
+    .Buffer.from(source instanceof Blob ? await source.arrayBuffer() : source);
+  if (bytes.length < 4 || !/^\d+$/.test(String(meta.id)))
+    throw new Error('音频数据无效');
+  const old = await db.audioFiles.get(meta.id);
+  const delta = bytes.length - (old?.size || 0);
+  const limit =
+    Number(options.manual && store.state.settings.cacheLimit) * 1048576;
+  if (options.manual && limit && tracksCacheBytes + delta > limit)
+    throw new Error('缓存容量不足，请调整容量后继续');
+  const suffix = window.require('crypto').randomBytes(12).toString('hex');
+  const row = {
+    ...meta,
+    size: bytes.length,
+    file: meta.id + '-' + suffix + '.' + extension(bytes),
+  };
+  const { fs } = disk();
+  const file = filePath(row);
+  const handle = await fs.open(file, 'wx');
+  try {
+    try {
+      await handle.writeFile(bytes);
+      await handle.sync();
+      if ((await handle.stat()).size !== row.size)
+        throw new Error('文件写入不完整');
+    } finally {
+      await handle.close();
+    }
+    if (options.current && !options.current()) throw new Error('任务已停止');
+    await db.transaction('rw', db.audioFiles, db.trackSources, async () => {
+      await db.audioFiles.put(row);
+      await db.trackSources.delete(row.id);
+    });
+  } catch (e) {
+    await unlink(row).catch(() => {});
+    throw e;
+  }
+  tracksCacheBytes += delta;
+  if (old) await unlink(old).catch(console.warn);
+}
+async function init() {
+  const { fs, ipc } = disk();
+  folder = await ipc.invoke('ypm-audio-folder');
+  await fs.mkdir(folder, { recursive: true });
+  tracksCacheBytes = 0;
+  const files = new Set(await fs.readdir(folder));
+  for (const row of await db.audioFiles.toArray()) {
+    if (files.has(row.file)) {
+      tracksCacheBytes += row.size;
+    } else await db.audioFiles.delete(row.id);
+  }
+
+  for (const id of await db.trackSources.toCollection().primaryKeys()) {
+    try {
+      const row = await db.trackSources.get(id);
+      if (row) await storeFile(row);
+    } catch (e) {
+      console.warn('保留旧音频缓存', id, e);
+      if (e.code === 'ENOSPC') break;
+    }
+  }
+}
+function ready() {
+  if (!initialized)
+    initialized = init().catch(e => {
+      initialized = null;
+      throw e;
+    });
+  return initialized;
+}
+async function trim() {
+  const limit = Number(store.state.settings.cacheLimit) * 1048576;
+  if (!limit || archiveMode() || tracksCacheBytes <= limit) return;
+  const pinned = new Set(
+    JSON.parse(localStorage.getItem('preserved-audio') || '[]')
+  );
+  for (const row of await db.audioFiles.orderBy('createTime').toArray()) {
+    if (tracksCacheBytes <= limit) break;
+    if (pinned.has(String(row.id))) continue;
+    await unlink(row);
+    await db.audioFiles.delete(row.id);
+    tracksCacheBytes -= row.size;
+  }
+}
+if (process.env.IS_ELECTRON)
+  setTimeout(
+    () =>
+      ready()
+        .then(() => serial(trim))
+        .catch(console.warn),
+    500
+  );
 
 export function cacheTrackSource(
   trackInfo,
@@ -104,15 +183,6 @@ export function cacheTrackSource(
     (trackInfo.ar && trackInfo.ar[0]?.name) ||
     (trackInfo.artists && trackInfo.artists[0]?.name) ||
     'Unknown';
-  let cover = trackInfo.al?.picUrl || trackInfo.album?.picUrl || '';
-  if (cover.slice(0, 5) !== 'https') {
-    cover = 'https' + cover.slice(4);
-  }
-  if (!options.manual && cover) {
-    axios.get(`${cover}?param=512y512`).catch(() => {});
-    axios.get(`${cover}?param=224y224`).catch(() => {});
-    axios.get(`${cover}?param=1024y1024`).catch(() => {});
-  }
   return axios
     .get(url, {
       responseType: 'arraybuffer',
@@ -129,37 +199,36 @@ export function cacheTrackSource(
           response.data.byteLength !== options.expectedSize)
       )
         throw new Error('音乐缓存不完整，保留已有缓存');
-      const previousBytes =
-        (await db.trackSources.get(Number(trackInfo.id)))?.source?.byteLength ||
-        0;
-      if (options.manual) {
-        const used = (await countDBSize())?.bytes || 0;
-        const limit = Number(store.state.settings.cacheLimit) * 1024 * 1024;
-        if (limit && used - previousBytes + response.data.byteLength > limit)
-          throw new Error('缓存容量不足，请调整容量后继续');
-      }
-      await db.trackSources.put({
-        id: trackInfo.id,
-        source: response.data,
-        bitRate,
-        requestedLevel: options.requestedLevel,
-        from,
-        name,
-        artist,
-        createTime: new Date().getTime(),
+      await ready();
+      await serial(async () => {
+        await storeFile(
+          {
+            id: trackInfo.id,
+            source: response.data,
+            bitRate,
+            requestedLevel: options.requestedLevel,
+            from,
+            name,
+            artist,
+            createTime: new Date().getTime(),
+          },
+          options
+        );
+        if (options.manual) {
+          const pinned = JSON.parse(
+            localStorage.getItem('preserved-audio') || '[]'
+          );
+          localStorage.setItem(
+            'preserved-audio',
+            JSON.stringify([...new Set([...pinned, String(trackInfo.id)])])
+          );
+        } else await trim();
       });
-      console.debug(`[debug][db.js] cached track 👉 ${name} by ${artist}`);
-      tracksCacheBytes += response.data.byteLength - previousBytes;
-      if (options.manual) {
-        const pinned = JSON.parse(
-          localStorage.getItem('preserved-audio') || '[]'
-        );
-        localStorage.setItem(
-          'preserved-audio',
-          JSON.stringify([...new Set([...pinned, String(trackInfo.id)])])
-        );
-      } else deleteExcessCache();
       return { trackID: trackInfo.id, source: response.data, bitRate };
+    })
+    .catch(e => {
+      if (options.manual) throw e;
+      console.warn('自动缓存失败', e);
     });
 }
 
@@ -169,21 +238,28 @@ export async function playableLibraryIds() {
   const keys = native?.getPlayableLibraryIds
     ? JSON.parse(native.getPlayableLibraryIds())
     : process.env.IS_ELECTRON
-    ? await db.trackSources.toCollection().primaryKeys()
+    ? (
+        await Promise.all([
+          db.audioFiles.toCollection().primaryKeys(),
+          db.trackSources.toCollection().primaryKeys(),
+        ])
+      ).flat()
     : [];
   return new Set(keys.map(String));
 }
 
 export async function getCachedTrackSourceStates(ids, requestedLevel) {
   const states = {};
+  if (!process.env.IS_ELECTRON) return states;
+  await ready();
   const keys = ids.map(Number);
   if (!keys.length) return states;
-  await db.trackSources
+  await db.audioFiles
     .where('id')
     .anyOf(keys)
     .each(track => {
       states[String(track.id)] =
-        track?.source?.byteLength &&
+        track.size &&
         (!track.requestedLevel || track.requestedLevel === requestedLevel)
           ? 2
           : 0;
@@ -192,19 +268,35 @@ export async function getCachedTrackSourceStates(ids, requestedLevel) {
 }
 
 export async function hasTrackSource(id) {
-  return (await db.trackSources.where('id').equals(Number(id)).count()) > 0;
+  return (
+    (await db.audioFiles.get(Number(id))) != null ||
+    (await db.trackSources.where('id').equals(Number(id)).count()) > 0
+  );
 }
 
-export function getTrackSource(id) {
-  return db.trackSources.get(Number(id)).then(track => {
-    if (!track) return null;
-    console.debug(
-      `[debug][db.js] get track from cache 👉 ${track.name} by ${track.artist}`
-    );
-    return track;
-  });
+export async function getTrackSource(id) {
+  const key = Number(id);
+  const legacy = await db.trackSources.get(key);
+  if (legacy) return legacy;
+  if (!process.env.IS_ELECTRON) return null;
+  try {
+    if (!folder) await ready();
+    const row = await db.audioFiles.get(key);
+    if (!row) return null;
+    const bytes = await disk().fs.readFile(filePath(row));
+    if (bytes.length !== row.size) return null;
+    return {
+      ...row,
+      source: bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.length
+      ),
+    };
+  } catch (e) {
+    console.warn(e);
+    return null;
+  }
 }
-
 export function cacheTrackDetail(track, privileges) {
   return db.trackDetail
     .put({
@@ -266,36 +358,78 @@ export function getAlbumFromCache(id) {
   });
 }
 
-export function countDBSize() {
-  let bytes = 0;
-  let length = 0;
-  return db.trackSources
-    .each(track => {
-      const size = track?.source?.byteLength || track?.source?.size || 0;
-      if (size > 0) {
-        bytes += size;
-        length++;
-      }
-    })
-    .then(() => {
-      const result = {
-        bytes,
-        length,
-      };
-      tracksCacheBytes = result.bytes;
-      console.debug(
-        `[debug][db.js] load tracksCacheBytes: ${tracksCacheBytes}`
-      );
-      return result;
-    });
+export async function countDBSize() {
+  if (!process.env.IS_ELECTRON) return { bytes: 0, length: 0 };
+  await ready();
+  return {
+    bytes: tracksCacheBytes,
+    length: await db.audioFiles.count(),
+    legacy: await db.trackSources.count(),
+  };
 }
-
-export function clearDB() {
-  return new Promise(resolve => {
-    db.tables.forEach(function (table) {
-      table.clear();
-    });
-    resolve();
+export async function clearDB() {
+  if (process.env.IS_ELECTRON) await ready();
+  return serial(async () => {
+    for (const row of await db.audioFiles.toArray()) {
+      await unlink(row);
+      await db.audioFiles.delete(row.id);
+      tracksCacheBytes -= row.size;
+    }
+    await Promise.all(
+      db.tables.filter(t => t.name !== 'audioFiles').map(t => t.clear())
+    );
+    localStorage.removeItem('preserved-audio');
+  });
+}
+export async function exportAudio(progress) {
+  const { ipc, fs, path } = disk();
+  const destination = await ipc.invoke('ypm-export-folder');
+  if (!destination) return '';
+  await ready();
+  if (
+    path.resolve(destination).toLowerCase() ===
+    path.resolve(folder).toLowerCase()
+  )
+    throw new Error('请选择缓存目录以外的位置');
+  return serial(async () => {
+    const rows = await db.audioFiles.toArray();
+    let copied = 0,
+      skipped = 0,
+      failed = 0;
+    for (const row of rows) {
+      const title = Array.from(
+        [row.artist, row.name]
+          .filter(Boolean)
+          .join(' - ')
+          .replace(/[<>:"/\\|?*]/g, '_')
+      )
+        .filter(c => c.charCodeAt(0) >= 32)
+        .slice(0, 75)
+        .join('');
+      const name = '[' + row.id + '] ' + title + path.extname(row.file);
+      try {
+        await fs.copyFile(
+          filePath(row),
+          path.join(destination, name),
+          window.require('fs').constants.COPYFILE_EXCL
+        );
+        copied++;
+      } catch (e) {
+        if (e.code === 'EEXIST') skipped++;
+        else failed++;
+      }
+      progress(copied + skipped + failed, rows.length);
+    }
+    failed += await db.trackSources.count();
+    return (
+      '已导出 ' +
+      copied +
+      ' 首，跳过同名 ' +
+      skipped +
+      ' 首，未导出 ' +
+      failed +
+      ' 首'
+    );
   });
 }
 

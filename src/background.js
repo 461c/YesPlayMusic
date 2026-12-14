@@ -2,6 +2,7 @@
 import registerCacheAccount from './electron/cacheAccount';
 import {
   app,
+  ipcMain,
   protocol,
   BrowserWindow,
   shell,
@@ -361,6 +362,18 @@ class Background {
 
   handleAppEvents() {
     app.on('ready', async () => {
+      ipcMain.handle('ypm-audio-folder', () =>
+        require('path').join(app.getPath('userData'), 'YPM-Audio-v1')
+      );
+      ipcMain.handle('ypm-export-folder', async event => {
+        if (!this.window || event.sender !== this.window.webContents)
+          return null;
+        const result = await dialog.showOpenDialog(this.window, {
+          title: '选择音频导出目录',
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        return result.canceled ? null : result.filePaths[0];
+      });
       // This method will be called when Electron has finished
       // initialization and is ready to create browser windows.
       // Some APIs can only be used after this event occurs.
