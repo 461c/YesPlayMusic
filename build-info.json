@@ -1,0 +1,9 @@
+{
+  "platform": "win32",
+  "arch": "x64",
+  "sourceSha": "ec673c15dbfb1a7188ca77dff055d5234f87f0a2",
+  "builtAt": "2026-12-14T11:35:07.347Z",
+  "installer": "YesPlayMusic-Setup-x64.exe",
+  "size": 38798840,
+  "sha256": "cacaf3b78900d170b7e01b706dc92b9c803663931e42cc4b96690bce71e688d7"
+}
