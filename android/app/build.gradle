@@ -1,6 +1,12 @@
 plugins { id 'com.android.application' }
 
 // Keep the field-tested package identity for installable updates.
+def releaseSigningConfigured = [
+    'ANDROID_KEYSTORE_PATH',
+    'ANDROID_KEYSTORE_PASSWORD',
+    'ANDROID_KEY_ALIAS',
+    'ANDROID_KEY_PASSWORD'
+].every { System.getenv(it)?.trim() }
 android {
     namespace 'com.yesplaymusic.tablet'
     compileSdk 35
@@ -22,18 +28,23 @@ android {
     packaging { jniLibs { useLegacyPackaging true } }
     testBuildType 'debug'
     signingConfigs {
-        development {
-            storeFile file('../dev-keystore.p12')
-            storeType 'pkcs12'
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        if (releaseSigningConfigured) {
+            release {
+                storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                storeType 'jks'
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
         }
     }
     buildTypes {
-        debug { signingConfig signingConfigs.development }
+        // Debug builds use Gradle's machine-local default debug key.
+        debug { }
         release {
-            signingConfig signingConfigs.development
+            // CI supplies the private key. Local release builds without it remain
+            // buildable with the debug key, but cannot update privately signed APKs.
+            signingConfig releaseSigningConfigured ? signingConfigs.release : signingConfigs.debug
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
