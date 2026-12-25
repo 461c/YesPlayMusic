@@ -12,14 +12,14 @@
 
 默认关闭动态歌词背景，降低绘制负担，并调整触控尺寸及平板布局。外部 CSS 网址继续可用；Electron 的托盘、全局快捷键、Rust 音源解锁、桌面文件路径不属于安卓实现。
 
-这是用于自用体验的开发签名版本，不是应用商店发行包。开发证书在仓库中固定，后续同签名 APK 可覆盖更新。安装时允许媒体通知；部分厂商的省电策略仍可能限制长时间后台播放，可在系统中允许此应用后台运行。
+这是用于自用体验的个人构建版本，不是应用商店发行包。Release APK 使用仓库所有者保存在 GitHub Actions Secrets 中的私有签名密钥；请勿将密钥库或密码提交到仓库。更换签名密钥后，Android 不允许直接覆盖安装旧签名版本，安装新版本前需卸载旧版（请先确认并备份需要保留的数据）。安装时允许媒体通知；部分厂商的省电策略仍可能限制长时间后台播放，可在系统中允许此应用后台运行。
 
 `build-info.json` 记录对应的源码提交和构建链接，`.sha256` 文件提供安装包校验值。后台稳定性、续播和流畅程度还需要在目标平板上实际体验。
 
 
 ## 从源码构建
 
-安装 Node.js 16、Yarn 1、JDK 17、Android SDK 35、Gradle 8.9、NDK 27.3.13750724 和 CMake 3.22.1。执行 `yarn install --frozen-lockfile --ignore-engines --ignore-scripts`、`yarn android:web`、`yarn android:api`。依照 `.github/workflows/android.yml` 下载并校验固定版本 Node.js Mobile，将 zip 解压到 `android/app/libnode`，将 `dist/` 内容复制到 `android/app/src/main/assets/web/`，解码开发证书后运行 `gradle -p android assembleRelease`。API 的生产依赖从现有 `yarn.lock` 安装结果收集，不会把桌面 Electron 或 Rust 原生插件打包到安卓 API 中。
+安装 Node.js 16、Yarn 1、JDK 17、Android SDK 35、Gradle 8.9、NDK 27.3.13750724 和 CMake 3.22.1。执行 `yarn install --frozen-lockfile --ignore-engines --ignore-scripts`、`yarn android:web`、`yarn android:api`。依照 `.github/workflows/android.yml` 下载并校验固定版本 Node.js Mobile，将 zip 解压到 `android/app/libnode`，将 `dist/` 内容复制到 `android/app/src/main/assets/web/`。Release 构建需设置 `ANDROID_KEYSTORE_PATH`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD` 环境变量，指向私有签名密钥；未设置时本地 Release 构建使用本机 Debug 密钥，仅适合测试，不能作为私有签名版本的更新包。随后运行 `gradle -p android assembleRelease`。API 的生产依赖从现有 `yarn.lock` 安装结果收集，不会把桌面 Electron 或 Rust 原生插件打包到安卓 API 中。
 
 安装后可验证：首次打开无需地址设置；扫码登录、搜索、播放及切歌；退到后台切歌并恢复界面；编辑歌单与上传头像；关闭应用进程后重新启动；覆盖安装同签名更新。运行库和 JNI 桥接使用 16 KB 对齐；实际登录、播放及设备兼容性仍需在目标设备验证。
 
